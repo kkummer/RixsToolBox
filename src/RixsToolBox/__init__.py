@@ -1,4 +1,4 @@
-__version__ = "2026.10"
+__version__ = "2026.11"
 
 
 def version():
