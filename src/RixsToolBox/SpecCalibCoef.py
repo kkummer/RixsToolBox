@@ -13,6 +13,8 @@ from . import SpecSum as SpecSumGUI
 from .Icons import RtbIcons
 
 
+
+
 class MainWindow(SpecSumGUI.MainWindow):
     def __init__(self, parent=None):
         SpecSumGUI.MainWindow.__init__(self)
@@ -47,6 +49,16 @@ class MainWindow(SpecSumGUI.MainWindow):
         self._sourceWidget.sigRemoveSelection.connect(self.getCalibration)
         self._sourceWidget.sigReplaceSelection.connect(self.getCalibration)
         
+        self._minSpinBox.valueChanged.connect(self.getCalibration)
+        self._maxSpinBox.valueChanged.connect(self.getCalibration)
+        
+        self._plotSpectraWindow.sigPlotSignal.connect(self._onPlotSignal)
+    
+        
+    def _onPlotSignal(self, event):
+        if event.get("event") == "markerMoved":
+            self.getCalibration()
+            
 
     def plottedSpectraChanged(self):
         return
@@ -75,75 +87,86 @@ class MainWindow(SpecSumGUI.MainWindow):
             return
         
         calib = np.asarray(calib)
-        n_points = calib.shape[0]
-        
+        n_points = len(calib)
         if n_points < 2:
             return
         
         calib = calib[np.argsort(calib[:,0])]
+        pixel, energy = calib[:,0], calib[:,1]
         
-        if self.linearCheckBox.isChecked() or n_points < 3:
-            coeffs = (0, *np.polyfit(calib[:,0], calib[:,1], 1))
+        
+        detector_size = 2048    
+        last_row = detector_size-1
+        mid = detector_size / 2 - 1
+        
+        
+        linear = self.linearCheckBox.isChecked() or n_points < 3
+        if linear:
+            coeffs = np.polyfit(pixel, energy, 1)
+            def evaluate(pixel_value):
+                x = np.asarray(pixel_value)
+                return np.polyval(coeffs, x)
         else:
-            coeffs = np.polyfit(calib[:,0], calib[:,1], 2)
+            x = (pixel - mid) / mid
+            coeffs = np.polyfit(x, 1.0 / energy, 2, w=energy**2)
+            def evaluate(pixel_value):
+                x = (np.asarray(pixel_value) - mid) / mid
+                return 1.0 / np.polyval(coeffs, x)
+            
         
-        detector_size = 2048
-        Emin = coeffs[-1]
-        Emax = np.polyval(coeffs, detector_size - 1)
-        curvature = 2 * coeffs[0]
+        E0, Emid, Emax = evaluate([0, mid, last_row])
         
-        
+    
         # Plot fit result
-        title = "$E_0$ = "f"{Emin:.2f}, ""$E_{2047}$ = "f"{Emax:.2f}, "
-        if curvature == 0:
-            title += f"curvature = 0   \u2192   {1e3*coeffs[1]:.3f} meV/px"
-        else:
-            title += f"curvature = {curvature:.4e}"
-        
+        title = f"$E_0$, $E_{{{mid}}}$, $E_{{{last_row}}}$ / eV = {E0:.2f}, {Emid:.2f}, {Emax:.2f}"
+        if linear:
+            title += f"     \u2192 {1e3*coeffs[0]:.3f} meV/px"
         self._plotShiftsWindow.setGraphTitle(title)
         
-        e0 = calib[:,0].min()
-        e1 = calib[:,0].max()
-        xfit = np.linspace(
-            e0 - 0.1 * (e1 - e0),
-            e1 + 0.1 * (e1 - e0),
-            101,
-        )
-        yfit = np.polyval(coeffs, xfit)
         
+        e0, e1 = pixel[0], pixel[-1]
+        margin = 0.1 * (e1 - e0)
+        xfit = np.linspace(e0 - margin, e1 + margin, 101)
+
         self._plotShiftsWindow.addCurve(
-            calib[:,0],
-            calib[:,1],
+            pixel,
+            energy,
             "Peak positions",
-            xlabel=f"{xlabel}",
+            xlabel=xlabel,
             ylabel="Energy (eV)",
             symbol="o",
             linestyle="",
         )
-        
+
         self._plotShiftsWindow.addCurve(
             xfit,
-            yfit,
+            evaluate(xfit),
             "Fit",
-            xlabel=f"{xlabel}",
+            xlabel=xlabel,
             ylabel="Energy (eV)",
             symbol="",
             linestyle="-",
         )
-        
+
         self._plotShiftsWindow.addCurve(
-            calib[:,0],
-            np.polyval(coeffs, calib[:,0]) - calib[:,1],
+            pixel,
+            evaluate(pixel) - energy,
             "Residuals",
-            xlabel=f"{xlabel}",
+            xlabel=xlabel,
             ylabel="Residuals (eV)",
             symbol="+",
             linestyle=":",
             yaxis="right",
         )
-        
+
         self._plotShiftsWindow.setActiveCurve("Residuals")
         
+        
+        
+        
+        
+        
+
 
 
 if __name__ == "__main__":
