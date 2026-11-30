@@ -51,6 +51,7 @@ import RixsToolBox.Alignment as Alignment
 import RixsToolBox.EnergyCalibration as SpecEcalibGUI
 import RixsToolBox.MapGenerator as MapGenerator
 import RixsToolBox.Polarimeter as Polarimeter
+import RixsToolBox.FourcCalculator as FourcCalculator
 import RixsToolBox.SlopeFinder as SpecSlopeGUI
 import RixsToolBox.SpecCalibCoef as SpecCalibCoefGUI
 import RixsToolBox.SpecGen as SpecGenGUI
@@ -77,6 +78,7 @@ class MainWindow(qt.QWidget):
         self.specsumWindows = []
         self.speccalibWindows = []
         self.polarimeterWindows = []
+        self.fourcWindows = []
         self.mapWindows = []
         self.slopeWindows = []
         self.coeffWindows = []
@@ -95,6 +97,7 @@ class MainWindow(qt.QWidget):
         )
         # ~ dummyButton = self._addButton('', None, 70)
         # ~ dummyButton.setEnabled(False)
+        fourcButton = self._addButton("Four-circle diffraction calculator", "FourcCalculator", 70)
 
         slopeButton = self._addButton("Determine slope", "Slope", 40)
         coeffButton = self._addButton("Determine energy calibration", "Calcoeff", 40)
@@ -134,10 +137,11 @@ class MainWindow(qt.QWidget):
         mainLayout.addWidget(speccalibButton, 1, 0, 1, 1)
         mainLayout.addWidget(mapButton, 1, 1, 1, 1)
         mainLayout.addWidget(polarimeterButton, 2, 0, 1, 1)
+        mainLayout.addWidget(fourcButton, 2, 1, 1, 1)
         # ~ mainLayout.addWidget(dummyButton, 2, 1, 1, 1)
-        # mainLayout.addWidget(
-        #     qt.QFrame(frameShape="HLine", frameShadow="Sunken"), 3, 0, 1, 2
-        # )
+        mainLayout.addWidget(
+            qt.QFrame(frameShape="HLine", frameShadow="Sunken"), 3, 0, 1, 2
+        )
         mainLayout.addWidget(expertWidget, 4, 0, 1, 2)
         # mainLayout.addWidget(
         #     qt.QFrame(frameShape="HLine", frameShadow="Sunken"), 5, 0, 1, 2
@@ -151,6 +155,7 @@ class MainWindow(qt.QWidget):
         speccalibButton.clicked.connect(self._speccalibButtonClicked)
         mapButton.clicked.connect(self._mapButtonClicked)
         polarimeterButton.clicked.connect(self._polarimeterButtonClicked)
+        fourcButton.clicked.connect(self._fourcButtonClicked)
 
         slopeButton.clicked.connect(self._slopeButtonClicked)
         coeffButton.clicked.connect(self._coeffButtonClicked)
@@ -171,7 +176,7 @@ class MainWindow(qt.QWidget):
             buttonIcon.addPixmap(qt.QPixmap(RtbIcons[icon]))
             button.setIcon(buttonIcon)
             button.setIconSize(
-                qt.QSize(min([60, int(0.85 * size)]), min([60, int(0.85 * size)]))
+                qt.QSize(min([64, int(0.85 * size)]), min([64, int(0.85 * size)]))
             )
             button.setToolTip(label)
         else:
@@ -181,6 +186,10 @@ class MainWindow(qt.QWidget):
     def _specgenButtonClicked(self):
         self.specgenWindows.append(SpecGenGUI.MainWindow())
         self.specgenWindows[-1].show()
+    
+    def _fourcButtonClicked(self):
+        self.fourcWindows.append(FourcCalculator.FourCHWidget())
+        self.fourcWindows[-1].show()
 
     def _specsumButtonClicked(self):
         self.specsumWindows.append(SpecSumGUI.MainWindow())
@@ -290,15 +299,13 @@ def main():
     sys.exit(app.exec_())
 
 
-# def main():
-#     app.lastWindowClosed.connect(app.quit)
-#     # ~ if 'Fusion' in qt.QStyleFactory.keys():
-#     # ~ app.setStyle('Fusion')
-
-#     w = MainWindow()
-#     splash.finish(w)
-#     w.show()
-#     sys.exit(app.exec_())
+def main():
+    app = qt.QApplication(sys.argv)
+    app.lastWindowClosed.connect(app.quit)
+    widget = MainWindow()
+    widget.show()
+    run = getattr(app, "exec", None) or app.exec_
+    return run()
 
 
 if __name__ == "__main__":
