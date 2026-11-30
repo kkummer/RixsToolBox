@@ -283,7 +283,10 @@ class FourCH:
 
         Modes are bissector (th=tth/2), constant_omega, constant_chi,
         constant_phi, psi_constant, double_diffraction, and equal_incidence_exit.
-        The last mode requires surface_normal and returns front-face or
+        Other modes are spec_omega (th minus tth/2), constant_alpha,
+        constant_beta, and zone. Zone takes two HKLs in reference.
+        The fixed surface angles and equal_incidence_exit require surface_normal.
+        Equal incidence and exit returns front-face or
         grazing solutions with equal incidence and exit. Supply value
         in degrees for constant motor or psi modes. For psi_constant and
         double_diffraction, supply reference=(h2, k2, l2).
@@ -300,6 +303,8 @@ class FourCH:
         vector = self.ub @ _vector(hkl, 3, "hkl")
         sine = np.linalg.norm(vector) * self.wavelength / (4 * np.pi)
         solver = self._constraint(mode, value, reference)
+        if mode == "zone" and abs(vector @ solver[2]) > _TOL * np.linalg.norm(vector):
+            raise ValueError("Target HKL is outside the selected zone plane.")
         if sine <= _TOL:
             raise ValueError("Sample angles are undetermined at zero momentum transfer")
         if sine > 1 + _TOL:
@@ -357,12 +362,17 @@ class FourCH:
             roots = [center - offset, center + offset]
         results = []
         for root in roots:
+            vector = origin + root * direction
+            if mode == "zone" and abs(vector @ solver[2]) > _TOL * np.linalg.norm(vector):
+                continue
             angles = self._filter_solutions(
                 self._solve_at_tth(origin + root * direction, tth, *solver), reachable
             )
             if angles or not reachable:
                 base_hkl[free_axis] = root
                 results.append((tuple(map(float, base_hkl)), angles))
+        if mode == "zone" and not results and reachable is not True:
+            raise ValueError("Target HKL is outside the selected zone plane.")
         return results
 
     def _constraint(self, mode, value, reference):
@@ -371,20 +381,42 @@ class FourCH:
             reference_vector = self.ub @ _vector(reference, 3, "reference")
             if not np.any(reference_vector):
                 raise ValueError("reference must be nonzero")
-        elif mode == "equal_incidence_exit":
+        elif mode == "zone":
+            first, second = reference
+            reference_vector = _basis(self.ub @ _vector(first, 3, "zone HKL 1"),
+                                      self.ub @ _vector(second, 3, "zone HKL 2"))[:, 2]
+        elif mode in {"equal_incidence_exit", "constant_alpha", "constant_beta"}:
             reference_vector = self._require_surface_normal()
-        if mode in {"constant_omega", "constant_chi", "constant_phi", "psi_constant"}:
+        if mode in {"constant_omega", "constant_chi", "constant_phi", "psi_constant", "constant_alpha", "constant_beta", "spec_omega"}:
             value = _vector([value], 1, "constraint value")[0]
-        elif mode in {"bissector", "double_diffraction", "equal_incidence_exit"}:
+        elif mode in {"bissector", "double_diffraction", "equal_incidence_exit", "zone"}:
             value = None
         else:
             raise ValueError(f"Unknown E4CH mode: {mode!r}")
+        if mode in {"constant_alpha", "constant_beta"} and abs(value) > 90:
+            raise ValueError("Surface angle must be between -90 and 90 degrees.")
         return mode, value, reference_vector
 
     def _solve_at_tth(self, vector, tth, mode, value_deg, reference):
         tth_rad = np.deg2rad(tth)
         q = _q(tth_rad, self.wavelength)
         q_hat = q / np.linalg.norm(q)
+        if mode == "zone":
+            nx, ny, nz = reference
+            transverse = np.hypot(nx, ny)
+            phi = np.arctan2(nx, ny) if transverse > _TOL else 0
+            chi = np.arctan2(transverse, nz)
+            solutions = []
+            for c, p in ((chi, phi), (chi + np.pi, phi),
+                         (-chi, phi + np.pi), (np.pi - chi, phi + np.pi)):
+                planar = _rotation(_X, c) @ _rotation(_Z, p) @ vector
+                th = np.arctan2(q[1], q[0]) - np.arctan2(planar[1], planar[0])
+                candidate = Angles(*np.rad2deg(_wrap(np.array([th, c, p]))), tth)
+                if candidate not in solutions:
+                    solutions.append(candidate)
+            return solutions
+        if mode == "spec_omega":
+            mode, value_deg = "constant_omega", value_deg + tth / 2
         vector_hat = vector / np.linalg.norm(vector)
         crystal_ref = _Z if abs(vector_hat @ _Z) < 0.9 else _X
         lab_ref = _Z
@@ -417,6 +449,9 @@ class FourCH:
             # Equality of the signed sines requires (ki + kf)·n = 0.
             beam_sum = _X + _rotation(_Z, tth_rad) @ _X
             roots = _harmonic_roots(lambda spin: beam_sum @ rotated(spin) @ reference)
+        elif mode in {"constant_alpha", "constant_beta"}:
+            beam = -_X if mode == "constant_alpha" else _rotation(_Z, tth_rad) @ _X
+            roots = _harmonic_roots(lambda spin: beam @ rotated(spin) @ reference - np.sin(value))
         elif mode == "double_diffraction":
             # The second outgoing wavevector ki + R @ reference must have
             # the incident wavevector's magnitude.

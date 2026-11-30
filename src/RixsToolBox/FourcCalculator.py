@@ -14,6 +14,7 @@ except ImportError:
     from id32_diffractometer import Angles, FourCH, Reflection, wavelength_from_energy
 
 
+
 _Q_MARKER_COLOR = "#b45309"
 _Q_EXPLORER_DEFAULTS = (75, -90, 45, 150)
 _AXES = ("th", "chi", "phi", "tth")
@@ -21,144 +22,17 @@ _HKL = ("h", "k", "l")
 _HKL_LABELS = ("H", "K", "L")
 _MODES = (
     ("Bisecting (th = tth / 2)", "bissector"),
-    ("Fixed th (omega)", "constant_omega"),
+    ("Fixed theta", "constant_omega"),
+    ("Fixed omega", "spec_omega"),
+    ("Zone (fixed chi and phi)", "zone"),
+    ("Fixed incidence (alpha)", "constant_alpha"),
+    ("Fixed exit (beta)", "constant_beta"),
     ("Fixed chi", "constant_chi"),
     ("Fixed phi", "constant_phi"),
     ("Fixed azimuth (ψ)", "psi_constant"),
     ("Double diffraction", "double_diffraction"),
     ("Equal incidence and exit", "equal_incidence_exit"),
 )
-
-
-fourc_icon = [
-    '64 64 61 1 ',
-    '  c None',
-    '. c #79532F',
-    'X c #1F3857',
-    'o c #203957',
-    'O c #27415C',
-    '+ c #3A4E59',
-    '@ c #38546A',
-    '# c #4D5D56',
-    '$ c #505F58',
-    '% c #4F6058',
-    '& c #53635B',
-    '* c #5A6B63',
-    '= c #4F7B67',
-    '- c #537A68',
-    '; c #506C7A',
-    ': c #626D67',
-    '> c #68736D',
-    ', c #736F59',
-    '< c #9D4D12',
-    '1 c #A44806',
-    '2 c #A5561A',
-    '3 c #885328',
-    '4 c #A65E24',
-    '5 c #A76B35',
-    '6 c #A7652E',
-    '7 c #967953',
-    '8 c #A77847',
-    '9 c #54826C',
-    '0 c #5A8872',
-    'q c #648977',
-    'w c #748A7E',
-    'e c #66937D',
-    'r c #AA8355',
-    't c #AC976F',
-    'y c #98977C',
-    'u c #6B9882',
-    'i c #769787',
-    'p c #7A958B',
-    'a c #74A08A',
-    's c #7FA893',
-    'd c #819B8D',
-    'f c #849E90',
-    'g c #86AB98',
-    'h c #89B39E',
-    'j c #ADA885',
-    'k c #ADB496',
-    'l c #87A7A2',
-    'z c #8EB7A2',
-    'x c #95B9A6',
-    'c c #9CBEB2',
-    'v c #A0BFAD',
-    'b c #B0BDA2',
-    'n c #A0C0AE',
-    'm c #B0C3AA',
-    'M c #A8CBB8',
-    'N c #B1CDB6',
-    'B c #AED1BD',
-    'V c #B1D2BE',
-    'C c #B2D5C1',
-    'Z c #B3D7C3',
-    'A c #B2D5C1',
-    '                                                                ',
-    '                                                                ',
-    '                                                                ',
-    '                                                                ',
-    '                              -=--                              ',
-    '                        -=90euiaaiue09=-                        ',
-    '                      =0ugxMBVCCCCVBMxgu0=-                     ',
-    '                   -9ehMVCCCCCCCCCCCCCZVMhu9-                   ',
-    '                 -9uxVCCCCCCCCCZZCCCCCkbCCVxu9-                 ',
-    '                =qhVCCCCCCCCCCVllVCCCk4jZCCCVhq=                ',
-    '               9iMCCCCCCCCCCCZlOOlZCm51tZCCCCCMi9               ',
-    '              0gVCCCCCCCCCCCCZlOOlZN811rCCCCCCCVg0              ',
-    '            -0zCCCCCCCCCCCCCCCVllVCVt228VCCCCCCCCz0-            ',
-    '            0xCCCCCCCCCCCCCCCCCZZCCZk2jmVCCCCCCCCCx0            ',
-    '           0zCCCCCCCCCCCCCCCCCCCCCCCt6NZCCCCCCCCCCCz0           ',
-    '          9gCCCCCCCCCCCCCCCCCCCCCCCV5rCCCCCCCCCCCCCCg9          ',
-    '         =aVCCCCCCCCCCCCCCCCCCCBBCZb2jZCCCCCCCCCCCCCVi=         ',
-    '         qMCCCCCBMVBBCCCCCCCCCB;;BZt4mCCCCCBMVBBCCCCCMq         ',
-    '        9hCCVvnx>>xw>dBnVCCCCCB;;MV88VCVcnx>>xw>dBnVCCh9        ',
-    '       -uVCCd**       i*iMZCCCCBBCm4tZCd**       i*iMZVu=       ',
-    '       9xBfg            $xhBCCCCCZj2kgg            %xhBx9       ',
-    '       uBp#               $wBCCCCCr5w#               %wMu       ',
-    '      -sx                  *nVCCCN68                  *Mg-      ',
-    '      0q&                   *pVcck2.                   :q0      ',
-    '     -0*                     &p@@71         ooo         &--     ',
-    '     -q                       s@+31         ooo          q=     ',
-    '     *#                       *py<1                      &*     ',
-    '     &#                       #q71                       #%     ',
-    '     :                         i81                        *     ',
-    '    &&                         ,21                        *     ',
-    '    ##                         .<                         #$    ',
-    '    &&           ooo           <1           ooo           ##    ',
-    '    ::           ooo           .3           ooo           ##    ',
-    '    $#                         ##                         &&    ',
-    '    &#                         ##                         :     ',
-    '                               #                          $     ',
-    '     *                        ###                        #&     ',
-    '     &#                        +##                       &*     ',
-    '     :&          ooo          +Xo#          ooo          &>     ',
-    '       #         ooo         ##Xo #         ooo         #*      ',
-    '      >$#                    #    ##                    #>      ',
-    '        #                  #       #                  #  >      ',
-    '      >> ##               ##        ##               ##         ',
-    '       >  ##            #            ##            #    >       ',
-    '       >>    ##      # ##               ##      # ##            ',
-    '        >     # ### ##         oo        # ### ##      >        ',
-    '                               oo                     >         ',
-    '         >>                                           >         ',
-    '                                                     >          ',
-    '           >                                        >           ',
-    '            >                                      >            ',
-    '             >                                    >             ',
-    '             >>                oo                >              ',
-    '               >               oo               >               ',
-    '                >>                             >                ',
-    '                  >>                         >                  ',
-    '                    >                      >                    ',
-    '                      > >              >>>                      ',
-    '                        > > > > > > >>>                         ',
-    '                              > >                               ',
-    '                                                                ',
-    '                                                                ',
-    '                                                                ',
-    '                                                                ',
-]
-
 
 
 def _number(value, minimum=-1e6, maximum=1e6, *, step=1.0):
@@ -259,7 +133,7 @@ class _QSpaceCanvases(qt.QWidget):
             widget.setParent(self)
         self._readout_height = 2 * projection_status.fontMetrics().lineSpacing() + 4
         self.setMinimumHeight(self._minimum_side + self._readout_height)
-        self.set_projection_visible(False)
+        self.set_projection_visible(True)
 
     def set_projection_visible(self, visible):
         self._paired = visible
@@ -375,9 +249,10 @@ def _projection_flags(targets, tth, limits, normal, constraint=None):
     if constraint is not None:
         mode, value, reference = constraint
         fixed_axis = {"bissector": 0, "constant_omega": 0, "constant_chi": 1,
-                      "constant_phi": 2}.get(mode)
+                      "constant_phi": 2, "spec_omega": 0}.get(mode)
         if fixed_axis is not None:
-            fixed_angle = tth[:, None] / 2 if mode == "bissector" else value
+            fixed_angle = (tth[:, None] / 2 + value if mode == "spec_omega"
+                           else tth[:, None] / 2 if mode == "bissector" else value)
             residuals.append(motor_residual(fixed_axis, fixed_angle))
         elif mode == "psi_constant":
             ref = reference - (targets @ reference)[:, None] * targets
@@ -393,6 +268,13 @@ def _projection_flags(targets, tth, limits, normal, constraint=None):
             allowed_target &= targets @ normal >= -1e-12
             constraint_residual = np.einsum("ni,nijc,j->nc", outgoing + x_axis,
                                              coefficients, normal)
+        elif mode in ("constant_alpha", "constant_beta"):
+            beam = outgoing if mode == "constant_beta" else -np.broadcast_to(x_axis, outgoing.shape)
+            constraint_residual = np.einsum("ni,nijc,j->nc", beam, coefficients, normal)
+            constraint_residual[:, 2] -= np.sin(value)
+        elif mode == "zone":
+            allowed_target &= np.abs(targets @ reference) <= 1e-10
+            constraint_residual = np.einsum("ni,nijc,j->nc", lab_side, coefficients, reference)
         elif mode == "double_diffraction":
             direction, offset = reference
             constraint_residual = coefficients[:, 0].transpose(0, 2, 1) @ direction
@@ -514,6 +396,14 @@ def _plane_pose_flags(points, tth, sample, chi_phi, limits, normal, constraint):
         if mode in fixed:
             actual, required = fixed[mode]
             accepted &= _periodic_motor_limit(actual, required, required)
+        elif mode == "spec_omega":
+            accepted &= _periodic_motor_limit(th - tth / 2, value, value)
+        elif mode == "constant_alpha":
+            accepted &= np.abs(incidence - np.sin(value)) <= 2e-11
+        elif mode == "constant_beta":
+            accepted &= np.abs(outgoing - np.sin(value)) <= 2e-11
+        elif mode == "zone":
+            accepted &= np.linalg.norm((sample @ reference)[:2]) <= 1e-10
         elif mode == "equal_incidence_exit":
             accepted &= (np.abs(incidence - outgoing) <= 2e-11) & (incidence >= -2e-12)
         elif mode == "double_diffraction":
@@ -721,7 +611,6 @@ class FourCHWidget(qt.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Four-circle diffraction calculator")
-        self.setWindowIcon(qt.QIcon(qt.QPixmap(fourc_icon)))
         self._shared_fields = []
         self._trajectory = []
         self._q_constraint_pending = False
@@ -754,6 +643,9 @@ class FourCHWidget(qt.QWidget):
 
         for field in self._shared_fields:
             field.valueChanged.connect(self._queue_calculations)
+        for field in (*self._lattice, *(field for row in self._orientation for field in row)):
+            field.valueChanged.connect(self._update_zone_angles)
+        self._use_surface.toggled.connect(self._update_surface_constraint)
         self._use_surface.toggled.connect(self._queue_calculations)
         self._fixed_tth_mode.toggled.connect(self._update_calculation_type)
         self._free_index.currentIndexChanged.connect(self._update_calculation_type)
@@ -761,6 +653,7 @@ class FourCHWidget(qt.QWidget):
         self._tth.valueChanged.connect(self._sync_fixed_q_tth)
         self._energy.valueChanged.connect(self._refresh_wavelength)
         self._wavelength.valueChanged.connect(self._refresh_energy)
+        self._update_surface_constraint(self._use_surface.isChecked())
         self._update_calculation_type()
         self._queue_backward()
 
@@ -873,11 +766,14 @@ class FourCHWidget(qt.QWidget):
         return panel
 
     def _build_calculation_type(self):
-        group = _tinted_group("Calculation settings", "#c490e3")
-        layout = qt.QHBoxLayout(group)
-        modes = qt.QVBoxLayout()
-        layout.addLayout(modes)
-        layout.addSpacing(16)
+        panel = qt.QWidget()
+        layout = qt.QHBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 0, 0)
+        tint = "#c490e3"
+        type_group = _tinted_group("Calculation type", tint)
+        type_group.setSizePolicy(qt.QSizePolicy.Policy.Fixed, type_group.sizePolicy().verticalPolicy())
+        modes = qt.QVBoxLayout(type_group)
+        layout.addWidget(type_group)
         hkl_mode = qt.QRadioButton("3D (HKL → angles)")
         self._fixed_tth_mode = qt.QRadioButton("2D (fixed tth)")
         hkl_mode.setChecked(True)
@@ -900,70 +796,50 @@ class FourCHWidget(qt.QWidget):
         self._mode = qt.QComboBox()
         for label, name in _MODES:
             self._mode.addItem(label, name)
-        constraint = qt.QWidget()
-        constraint_row = qt.QHBoxLayout(constraint)
-        constraint_row.setContentsMargins(0, 0, 0, 0)
-        constraint_row.addWidget(qt.QLabel("Constraint"), alignment=qt.Qt.AlignmentFlag.AlignTop)
+        constraint = _tinted_group("Calculation constraint", tint)
+        grid = qt.QGridLayout(constraint)
+        grid.setAlignment(qt.Qt.AlignmentFlag.AlignTop | qt.Qt.AlignmentFlag.AlignLeft)
+        grid.addWidget(qt.QLabel("Constraint"), 0, 0)
         self._mode.setCurrentIndex(self._mode.findData("constant_phi"))
-        constraint_row.addWidget(self._mode, alignment=qt.Qt.AlignmentFlag.AlignTop)
-        options = qt.QVBoxLayout()
-        options.setAlignment(qt.Qt.AlignmentFlag.AlignTop | qt.Qt.AlignmentFlag.AlignLeft)
-        constraint_row.addLayout(options)
+        grid.addWidget(self._mode, 1, 0)
 
-        self._constraint_row = qt.QWidget()
-        constraint_layout = qt.QHBoxLayout(self._constraint_row)
-        constraint_layout.setContentsMargins(0, 0, 0, 0)
-        self._constraint_label = qt.QLabel()
+        self._constraint_label = _heading("")
         self._constraint_value = _number(0)
-        self._constraint_values = {"constant_chi": -90.0, "constant_phi": 45.0}
+        self._constraint_values = {
+            "constant_chi": -90.0, "constant_phi": 45.0,
+            "constant_omega": 45.0, "constant_alpha": 45.0, "constant_beta": 45.0,
+            "psi_constant": -90.0,
+        }
         self._constraint_mode = None
         self._constraint_value.setSuffix(" °")
-        constraint_layout.addWidget(self._constraint_label)
-        constraint_layout.addWidget(self._constraint_value)
-        constraint_layout.addStretch()
-        options.addWidget(self._constraint_row)
+        grid.addWidget(self._constraint_label, 0, 1)
+        grid.addWidget(self._constraint_value, 1, 1)
 
-        self._reference_source = qt.QComboBox()
-        self._reference_source.addItems(("Manual HKL", "Zone normal from two HKLs"))
-        self._reference_source_label = qt.QLabel("Azimuth reference")
-        reference_source = qt.QHBoxLayout()
-        reference_source.addWidget(self._reference_source_label)
-        reference_source.addWidget(self._reference_source)
-        reference_source.addStretch()
-        options.addLayout(reference_source)
-        self._reference_row, self._reference = _number_row(_HKL_LABELS, (0, 0, 1), step=0.01)
         self._reference_label = qt.QLabel("Reference HKL")
-        reference_inputs = qt.QHBoxLayout()
-        reference_inputs.addWidget(self._reference_label)
-        reference_inputs.addWidget(self._reference_row)
-        reference_inputs.addStretch()
-        options.addLayout(reference_inputs)
+        grid.addWidget(self._reference_label, 1, 2)
+        self._hkl_headings = [_heading(label) for label in _HKL_LABELS]
+        for col, heading in enumerate(self._hkl_headings, 3):
+            grid.addWidget(heading, 0, col)
+        self._reference = [_number(value, step=0.01) for value in (0, 0, 1)]
+        for col, field in enumerate(self._reference, 3):
+            grid.addWidget(field, 1, col)
 
-        self._zone_row = qt.QWidget()
-        zone_grid = qt.QGridLayout(self._zone_row)
-        zone_grid.setContentsMargins(0, 0, 0, 0)
         self._zone_vectors = []
+        self._zone_labels = []
         for row, hkl in enumerate(((1, 1, 0), (0, 0, 1)), 1):
-            zone_grid.addWidget(qt.QLabel(f"HKL {row}"), row, 0)
-            fields = []
-            for col, (index, value) in enumerate(zip(_HKL_LABELS, hkl), 1):
-                if row == 1:
-                    zone_grid.addWidget(_heading(index), 0, col)
-                field = _number(value, step=0.01)
-                zone_grid.addWidget(field, row, col)
-                fields.append(field)
+            label = qt.QLabel(f"HKL {row}")
+            self._zone_labels.append(label)
+            grid.addWidget(label, row, 2)
+            fields = [_number(value, step=0.01) for value in hkl]
+            for col, field in enumerate(fields, 3):
+                grid.addWidget(field, row, col)
             self._zone_vectors.append(fields)
-        self._zone_normal_label = qt.QLabel()
-        self._zone_normal_label.setToolTip(
-            "At ψ = ±90°, an HKL in this zone lies in the aligned scattering plane. "
-            "Swapping the two HKLs reverses the reference normal."
-        )
-        zone_grid.addWidget(self._zone_normal_label, 3, 0, 1, 4)
-        options.addWidget(self._zone_row, alignment=qt.Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(constraint, alignment=qt.Qt.AlignmentFlag.AlignTop)
-        layout.addStretch()
+        self._zone_angles = (qt.QLabel("χ: —"), qt.QLabel("φ: —"))
+        for row, label in enumerate(self._zone_angles, 1):
+            grid.addWidget(label, row, 6)
+        layout.addWidget(constraint, 1)
 
-        return group
+        return panel
 
     def _build_forward(self):
         panel = qt.QWidget()
@@ -973,7 +849,7 @@ class FourCHWidget(qt.QWidget):
         target = qt.QWidget()
         target_layout = qt.QHBoxLayout(target)
         target_layout.setContentsMargins(0, 0, 0, 0)
-        self._forward_hkl = _inline_hkl(target_layout, (0.1, 0.1, 1))
+        self._forward_hkl = _inline_hkl(target_layout, (0, 0, 0))
         form.addRow("Target", target)
 
         layout.addLayout(form)
@@ -1000,8 +876,7 @@ class FourCHWidget(qt.QWidget):
         self._forward_results.itemSelectionChanged.connect(self._update_forward_trajectory_button)
         layout.addWidget(self._forward_results, 1)
 
-        for combo in (self._mode, self._reference_source):
-            combo.currentIndexChanged.connect(self._update_forward_form)
+        self._mode.currentIndexChanged.connect(self._update_forward_form)
         for field in self._forward_hkl:
             field.valueChanged.connect(self._queue_forward)
         for field in (self._constraint_value, *self._reference):
@@ -1009,6 +884,7 @@ class FourCHWidget(qt.QWidget):
         for row in self._zone_vectors:
             for field in row:
                 field.valueChanged.connect(self._queue_constraint)
+                field.valueChanged.connect(self._update_zone_angles)
         self._reachable.toggled.connect(self._queue_forward)
         return panel
 
@@ -1048,8 +924,6 @@ class FourCHWidget(qt.QWidget):
         self._tth.setEnabled(fixed)
         for axis, field in enumerate(self._forward_hkl):
             field.setEnabled(not fixed or axis != self._free_index.currentIndex())
-        self._q_plot_canvases.set_projection_visible(fixed)
-        self._q_show_scattering_plane.setVisible(fixed)
         self._q_detector_angle.setEnabled(not fixed)
         self._sync_q_rotation_limits()
         if not fixed:
@@ -1059,11 +933,19 @@ class FourCHWidget(qt.QWidget):
         self._update_forward_form()
         self._queue_qspace()
 
+    def _update_surface_constraint(self, enabled):
+        for mode in ("equal_incidence_exit", "constant_alpha", "constant_beta"):
+            index = self._mode.findData(mode)
+            self._mode.model().item(index).setEnabled(enabled)
+            if not enabled and self._mode.currentIndex() == index:
+                self._mode.setCurrentIndex(self._mode.findData("constant_phi"))
+
     def _update_forward_form(self):
         mode = self._mode.currentData()
         labels = {
             "constant_omega": "th", "constant_chi": "chi",
             "constant_phi": "phi", "psi_constant": "Azimuth ψ",
+            "spec_omega": "omega", "constant_alpha": "alpha", "constant_beta": "beta",
         }
         if mode != self._constraint_mode:
             if self._constraint_mode in labels:
@@ -1071,18 +953,24 @@ class FourCHWidget(qt.QWidget):
             self._constraint_mode = mode
             if mode in labels:
                 self._constraint_value.setValue(self._constraint_values.get(mode, 0.0))
-        self._constraint_row.setVisible(mode in labels)
+        self._constraint_label.setVisible(mode in labels)
+        self._constraint_value.setVisible(mode in labels)
         self._constraint_label.setText(labels.get(mode, ""))
-        azimuth = mode == "psi_constant"
-        use_zone = azimuth and self._reference_source.currentIndex() == 1
-        self._reference_source_label.setVisible(azimuth)
-        self._reference_source.setVisible(azimuth)
-        self._zone_row.setVisible(use_zone)
-        show_reference = (azimuth and not use_zone) or mode == "double_diffraction"
-        self._reference_label.setVisible(show_reference)
-        self._reference_row.setVisible(show_reference)
+        show_reference = mode in ("psi_constant", "double_diffraction")
+        show_zone = mode == "zone"
+        for label in self._zone_angles:
+            label.setVisible(show_zone)
+        for widget in (self._reference_label, *self._reference):
+            widget.setVisible(show_reference)
+        for widget in self._hkl_headings:
+            widget.setVisible(show_reference or show_zone)
+        for label, fields in zip(self._zone_labels, self._zone_vectors):
+            label.setVisible(show_zone)
+            for field in fields:
+                field.setVisible(show_zone)
         self._reference_label.setText("Second reflection HKL" if mode == "double_diffraction"
                                       else "Azimuth reference HKL")
+        self._update_zone_angles()
         self._queue_constraint()
 
     def _queue_constraint(self):
@@ -1202,6 +1090,15 @@ class FourCHWidget(qt.QWidget):
         display_options.addWidget(self._q_zoom)
         controls.addLayout(display_options)
         controls.setAlignment(display_options, qt.Qt.AlignmentFlag.AlignHCenter)
+        projection_options = qt.QHBoxLayout()
+        projection_options.addWidget(qt.QLabel("Project along"))
+        self._q_projection_direction = qt.QComboBox()
+        self._q_projection_direction.addItems(_HKL_LABELS)
+        self._q_projection_direction.setCurrentIndex(2)
+        projection_options.addWidget(self._q_projection_direction)
+        controls.addLayout(projection_options)
+        controls.setAlignment(projection_options, qt.Qt.AlignmentFlag.AlignHCenter)
+        self._q_projection_direction.currentIndexChanged.connect(self._update_q_projection_direction)
         self._q_show_scattering_plane = qt.QCheckBox("Show scattering plane")
         self._q_show_scattering_plane.setChecked(True)
         self._q_show_scattering_plane.toggled.connect(self._queue_qspace)
@@ -1231,7 +1128,7 @@ class FourCHWidget(qt.QWidget):
         figure.subplots_adjust(left=0.22, right=0.94, bottom=0.25, top=0.83)
         self._qspace_axes = figure.add_subplot()
         self._qspace_canvas = FigureCanvasQTAgg(figure)
-        self._qspace_cursor = qt.QLabel("H  —    K  —    L  —")
+        self._qspace_cursor = qt.QLabel("Scattering plane")
         self._q_plot_canvases = _QSpaceCanvases(
             self._qspace_canvas, self._q_projection_canvas,
             self._qspace_cursor, self._q_projection_status,
@@ -1254,7 +1151,7 @@ class FourCHWidget(qt.QWidget):
     def _show_qspace_hkl(self, event):
         if (event.name == "figure_leave_event" or event.inaxes is not self._qspace_axes
                 or event.xdata is None or event.ydata is None):
-            self._qspace_cursor.setText("H  —    K  —    L  —")
+            self._qspace_cursor.setText("Scattering plane")
             return
         if self._qspace_hkl is None:
             return
@@ -1267,19 +1164,35 @@ class FourCHWidget(qt.QWidget):
         if event.inaxes is not self._q_projection_axes or event.xdata is None or event.ydata is None:
             self._q_projection_status.setText(self._q_projection_note)
             return
-        if self._q_fixed_hover is not None:
-            fixed, free, evaluate, subset = self._q_fixed_hover
-            roots, coverage = evaluate(np.array([[event.xdata, event.ydata]]))
-            shown = ["—"] * 3
-            for axis, value in zip(fixed, (event.xdata, event.ydata)):
-                shown[axis] = f"{value:.4f}"
-            shown[free] = ", ".join(dict.fromkeys(
-                f"{value:.4f}" for value in roots[0, coverage[0, :, subset]]
-            )) or "—"
-            self._q_projection_status.setText("    ".join(
-                f"{label}  {value}" for label, value in zip(_HKL_LABELS, shown)
-            ))
+        if not self._fixed_tth_mode.isChecked():
+            free = self._q_projection_direction.currentIndex()
+            labels = [label for axis, label in enumerate(_HKL_LABELS) if axis != free]
+            self._q_projection_status.setText(
+                f"{labels[0]} {event.xdata:.4f}    {labels[1]} {event.ydata:.4f}"
+            )
             return
+        lift, evaluate, subset = self._q_fixed_hover
+        point = np.array([[event.xdata, event.ydata]])
+        roots, coverage = evaluate(point)
+        hkls = lift(point, roots)[0, coverage[0, :, subset]]
+        labels = dict.fromkeys(
+            "  ".join(f"{label} {value:.4f}" for label, value in zip(_HKL_LABELS, hkl))
+            for hkl in hkls
+        )
+        self._q_projection_status.setText(" / ".join(labels) or "No reachable HKL")
+
+    def _update_q_projection_direction(self):
+        self._q_projection_drag = False
+        self._queue_qspace()
+
+    def _projection_frame(self):
+        free = self._q_projection_direction.currentIndex()
+        axes = np.eye(3)
+        return axes[free], axes[:, [axis for axis in range(3) if axis != free]], free
+
+    def _projection_tth(self):
+        return self._tth.value() if self._fixed_tth_mode.isChecked() else self._q_detector_angle.value()
+
     def _queue_qspace(self):
         if self._tabs.currentIndex() == 2:
             # Coalesce edits while the projection controls are changing.
@@ -1293,7 +1206,7 @@ class FourCHWidget(qt.QWidget):
         ax = self._qspace_axes
         self._qspace_hkl = None
         self._q_arrow_state = None
-        self._qspace_cursor.setText("H  —    K  —    L  —")
+        self._qspace_cursor.setText("Scattering plane")
         ax.clear()
         try:
             note = self._draw_qspace_explorer(ax)
@@ -1303,22 +1216,21 @@ class FourCHWidget(qt.QWidget):
         self._qspace_status.setVisible(bool(note))
         self._style_q_axes(ax)
         self._qspace_canvas.draw_idle()
-        if self._fixed_tth_mode.isChecked():
-            projection = self._q_projection_axes
-            projection.clear()
-            self._q_fixed_hover = None
-            self._q_projection_clip = None
-            self._q_projection_point = None
-            try:
-                self._q_projection_note = self._draw_fixed_q_projection(projection)
-            except ValueError as error:
-                self._q_projection_note = str(error)
-            if constraint_note:
-                self._q_projection_note += f"\n{constraint_note}"
-            if not self._q_projection_drag:
-                self._q_projection_status.setText(self._q_projection_note)
-            self._style_q_axes(projection)
-            self._q_projection_canvas.draw_idle()
+        projection = self._q_projection_axes
+        projection.clear()
+        self._q_fixed_hover = None
+        self._q_projection_clip = None
+        self._q_projection_point = None
+        try:
+            self._q_projection_note = self._draw_fixed_q_projection(projection)
+        except ValueError as error:
+            self._q_projection_note = str(error)
+        if constraint_note:
+            self._q_projection_note += f"\n{constraint_note}"
+        if not self._q_projection_drag:
+            self._q_projection_status.setText(self._q_projection_note)
+        self._style_q_axes(projection)
+        self._q_projection_canvas.draw_idle()
 
 
     @staticmethod
@@ -1399,7 +1311,7 @@ class FourCHWidget(qt.QWidget):
             return
         if event.inaxes is not self._qspace_axes or event.xdata is None or event.ydata is None:
             return
-        arrow, basis, scale, calculator, have_normal, ray_context = self._q_arrow_state
+        arrow, basis, scale, calculator, have_normal, ray_context, target_marker = self._q_arrow_state
         to_sample_plane, sample, chi_phi, limits, normal, constraint, subset = ray_context
         target = (np.array([event.xdata, event.ydata]) / scale) @ to_sample_plane
         th_field, detector = self._q_rotation_fields[0], self._q_detector_angle
@@ -1422,10 +1334,19 @@ class FourCHWidget(qt.QWidget):
         unrotate_th = np.array([[c, s], [-s, c]])
         transfer = unrotate_th @ self._detector_q(calculator.wavelength)[:2]
         arrow.xy = (basis @ transfer) * scale
+        if target_marker is not None:
+            angles = Angles(*_values(self._q_rotation_fields), detector.value())
+            hkl = calculator.backward(angles)
+            for field, value in zip(self._q_target_hkl, hkl):
+                blocked = field.blockSignals(True)
+                field.setValue(value)
+                field.blockSignals(blocked)
+            x, y = arrow.xy
+            target_marker.set_data([x], [y])
+            target_marker.set_alpha(1.0)
         self._update_q_title(self._qspace_axes, calculator, have_normal)
-        if self._fixed_tth_mode.isChecked():
-            self._update_q_title(self._q_projection_axes, calculator, have_normal)
-            self._q_projection_canvas.draw_idle()
+        if self._q_projection_point is not None:
+            self._queue_qspace()
         self._qspace_canvas.draw_idle()
 
     def _end_q_tip_drag(self, event):
@@ -1452,11 +1373,10 @@ class FourCHWidget(qt.QWidget):
         from matplotlib.patches import PathPatch
 
         calculator = self._calculator()
-        free = self._free_index.currentIndex()
-        fixed = [axis for axis in range(3) if axis != free]
-        detector = np.deg2rad(self._tth.value())
+        direction_hkl, frame, free = self._projection_frame()
+        detector = np.deg2rad(self._projection_tth())
         if detector == 0:
-            raise ValueError("Fixed tth must be nonzero.")
+            raise ValueError("Set a nonzero tth to show the projection.")
         radius = 4 * np.pi / calculator.wavelength * abs(np.sin(detector / 2))
         limits = np.deg2rad([_values(self._limits[axis]) for axis in _AXES])
         normal = None
@@ -1474,15 +1394,18 @@ class FourCHWidget(qt.QWidget):
             selected = None
             constraint_note = str(error)
         active_constraint = selected if constrained else None
-        direction = calculator.ub[:, free]
+        direction = calculator.ub @ direction_hkl
         direction_length = np.linalg.norm(direction)
         unit = direction / direction_length
-        basis = calculator.ub[:, fixed]
+        basis = calculator.ub @ frame
         offset = unit @ basis
         projected = basis - np.outer(unit, offset)
         _, scales, axes = np.linalg.svd(projected, full_matrices=False)
         ellipse_map = axes.T * (radius / scales)
         bounds = np.linalg.norm(ellipse_map, axis=1)
+
+        def lift(points, roots):
+            return (points @ frame.T)[:, None, :] + roots[..., None] * direction_hkl
 
         def evaluate(points, constraint=active_constraint):
             closest = (points @ projected.T) / radius
@@ -1505,7 +1428,7 @@ class FourCHWidget(qt.QWidget):
         outline = (ellipse_map @ np.array([np.cos(angle), np.sin(angle)])).T
         ax.plot(*outline.T, color="0.35", linestyle=":", linewidth=0.8)
         coordinates = [np.linspace(-1.025 * extent, 1.025 * extent, 121) for extent in bounds]
-        key = (tuple(calculator.ub.flat), radius, free, detector, tuple(limits.flat),
+        key = (tuple(calculator.ub.flat), radius, tuple(direction_hkl), tuple(frame.flat), detector, tuple(limits.flat),
                None if normal is None else tuple(normal), selected)
         if self._q_fixed_cache is None or self._q_fixed_cache[0] != key:
             self._q_fixed_cache = key, {}
@@ -1566,7 +1489,7 @@ class FourCHWidget(qt.QWidget):
             sample = _q_sample_rotation((0, chi, phi))
             plane_hkl = np.linalg.solve(calculator.ub, sample[:2].T)
             circle = radius * np.array([np.cos(angle), np.sin(angle)])
-            trace = plane_hkl[fixed] @ circle
+            trace = frame.T @ plane_hkl @ circle
             mid_angles = (angle[:-1] + angle[1:]) / 2
             midpoints = radius * np.column_stack((np.cos(mid_angles), np.sin(mid_angles)))
             reachable = _plane_pose_flags(
@@ -1581,31 +1504,36 @@ class FourCHWidget(qt.QWidget):
                         label="Scattering plane" if start == 0 else "_nolegend_")
         self._draw_q_legend(ax)
 
-        target = np.array([self._q_target_hkl[axis].value() for axis in fixed])
+        target = np.asarray(_values(self._q_target_hkl)) @ frame
         ax.plot(*target, marker="x", color=_Q_MARKER_COLOR, markersize=7, zorder=5)
         lower, upper = -1.04 * bounds, 1.04 * bounds
         if self._q_zoom.isChecked() and fill is not None:
             pad = 0.04 * bounds
             lower, upper = fill.vertices.min(axis=0) - pad, fill.vertices.max(axis=0) + pad
+        labels = [f"{label} (r.l.u.)" for axis, label in enumerate(_HKL_LABELS) if axis != free]
         ax.set(xlim=(lower[0], upper[0]), ylim=(lower[1], upper[1]),
                aspect=np.linalg.norm(projected[:, 1]) / np.linalg.norm(projected[:, 0]),
-               xlabel=f"{_HKL_LABELS[fixed[0]]} (r.l.u.)", ylabel=f"{_HKL_LABELS[fixed[1]]} (r.l.u.)")
+               xlabel=labels[0], ylabel=labels[1])
         angles = Angles(*_values(self._q_rotation_fields), self._q_detector_angle.value())
         hkl = np.asarray(calculator.backward(angles))
+        current = hkl @ frame
         self._q_projection_point, = ax.plot(
-            *hkl[fixed], marker="o", color=_Q_MARKER_COLOR, markersize=7, linestyle="none", zorder=6)
+            *current, marker="o", color=_Q_MARKER_COLOR, markersize=7, linestyle="none", zorder=6)
         trajectory, selected = self._trajectory_plot_data()
-        self._draw_trajectory(ax, trajectory[:, fixed], selected=selected)
+        self._draw_trajectory(ax, trajectory @ frame, selected=selected)
         self._update_q_title(ax, calculator, normal is not None)
         for axis, (low, high) in enumerate(zip(lower, upper)):
             pad = 0.04 * bounds[axis]
             setter = ax.set_xlim if axis == 0 else ax.set_ylim
-            setter(min(low, hkl[fixed[axis]] - pad), max(high, hkl[fixed[axis]] + pad))
-        self._q_fixed_hover = (fixed, free, evaluate, subset)
-        caption = f"Fixed tth projection along {_HKL_LABELS[free]}"
+            setter(min(low, current[axis] - pad), max(high, current[axis] + pad))
+        self._q_fixed_hover = (lift, evaluate, subset)
+        along = _HKL_LABELS[free]
+        caption = f"Projection along {along} at tth = {np.rad2deg(detector):.4f}°"
         return " ".join(filter(None, (caption, constraint_note)))
 
     def _start_projection_drag(self, event):
+        if not self._fixed_tth_mode.isChecked():
+            return
         if (event.button != 1 or event.inaxes is not self._q_projection_axes
                 or self._q_projection_point is None):
             return
@@ -1614,6 +1542,8 @@ class FourCHWidget(qt.QWidget):
         self._q_projection_drag = np.linalg.norm(pixels - [event.x, event.y]) <= 12
 
     def _move_projection_point(self, event):
+        if not self._fixed_tth_mode.isChecked():
+            return
         if (not self._q_projection_drag or event.inaxes is not self._q_projection_axes
                 or event.xdata is None or event.ydata is None):
             return
@@ -1638,15 +1568,16 @@ class FourCHWidget(qt.QWidget):
         return ""
 
     def _solve_projection_target(self, target):
-        free = self._free_index.currentIndex()
-        fixed = [axis for axis in range(3) if axis != free]
         try:
             calculator = self._calculator()
             options = self._forward_options(calculator)
+            _, frame, free = self._projection_frame()
+            detector = self._projection_tth()
             def solutions_at(point):
-                indices = {_HKL[axis]: value for axis, value in zip(fixed, point)}
                 try:
-                    roots = calculator.fixed_tth(**indices, tth=self._tth.value(), **options)
+                    indices = {_HKL[axis]: value for axis, value in
+                               zip((i for i in range(3) if i != free), point)}
+                    roots = calculator.fixed_tth(**indices, tth=detector, **options)
                 except ValueError:
                     # Azimuth can be undefined at a particular HKL.
                     return []
@@ -1670,10 +1601,11 @@ class FourCHWidget(qt.QWidget):
         fields = (*self._q_rotation_fields, self._q_detector_angle)
         if self._q_projection_point is not None:
             achieved = calculator.backward(Angles(*_values(fields)))
-            self._q_projection_point.set_data([achieved[fixed[0]]], [achieved[fixed[1]]])
+            x, y = np.asarray(achieved) @ frame
+            self._q_projection_point.set_data([x], [y])
             self._update_q_title(self._q_projection_axes, calculator, self._use_surface.isChecked())
         self._q_projection_status.setText(self._q_projection_note if not self._q_projection_drag else
-                                         f"{_HKL_LABELS[free]} = {hkl[free]:.4f}")
+                                         "  ".join(f"{label} {value:.4f}" for label, value in zip(_HKL_LABELS, hkl)))
         self._q_projection_canvas.draw_idle()
         if not self._qspace_timer.isActive():
             self._queue_qspace()
@@ -1825,7 +1757,7 @@ class FourCHWidget(qt.QWidget):
         trace_constraint = False
         if constraint is not None:
             mode, _, reference = constraint
-            trace_constraint = mode in ("bissector", "constant_omega")
+            trace_constraint = mode in ("bissector", "constant_omega", "spec_omega", "constant_alpha", "constant_beta")
             if mode == "equal_incidence_exit":
                 trace_constraint = np.linalg.norm((sample @ normal)[:2]) > 1e-12
             elif mode == "double_diffraction":
@@ -1877,6 +1809,17 @@ class FourCHWidget(qt.QWidget):
                     theta_curves = (detector / 2,)
                 elif mode == "constant_omega":
                     theta_curves = (np.full_like(detector, value),)
+                elif mode == "spec_omega":
+                    theta_curves = (detector / 2 + value,)
+                elif mode in ("constant_alpha", "constant_beta"):
+                    nx, ny, _ = sample @ normal
+                    sign = -1 if mode == "constant_alpha" else 1
+                    if np.hypot(nx, ny) <= 1e-13 and abs(np.sin(value)) <= 2e-11:
+                        theta_curves = ()
+                    else:
+                        roots = _projection_roots(np.array(sign * nx), -sign * ny, np.sin(value))
+                        shift = detector if mode == "constant_beta" else np.zeros_like(detector)
+                        theta_curves = (shift + root for root in roots)
                 elif mode == "equal_incidence_exit":
                     nx, ny, _ = sample @ normal
                     theta_curves = (detector / 2 + sense * np.pi / 2 - np.arctan2(ny, nx),)
@@ -1919,12 +1862,12 @@ class FourCHWidget(qt.QWidget):
         if self._q_zoom.isChecked() and visible is not None:
             pad = 0.04 * elastic * scale
             lower, upper = visible.min(axis=0) - pad, visible.max(axis=0) + pad
-        target_off_plane = False
+        target_marker = None
         if not fixed:
             target_q = reciprocal @ _values(self._q_target_hkl)
             target = (plane_basis @ target_q[:2]) * scale
             target_off_plane = abs(target_q[2]) > 1e-8 * elastic
-            flat.plot(*target, marker="x", color=_Q_MARKER_COLOR, markersize=7,
+            target_marker, = flat.plot(*target, marker="x", color=_Q_MARKER_COLOR, markersize=7,
                       alpha=0.45 if target_off_plane else 1.0, zorder=5)
         flat.set(xlim=(lower[0], upper[0]), ylim=(lower[1], upper[1]),
                  aspect=scale[0] / scale[1], xlabel=labels[0], ylabel=labels[1])
@@ -1934,7 +1877,7 @@ class FourCHWidget(qt.QWidget):
                               self._plane_opacity(trajectory), selected=selected)
         arrow = self._draw_q_arrow(flat, tip)
         ray_context = (to_sample_plane, sample, chi_phi, limits, normal, constraint, subset)
-        self._q_arrow_state = (arrow, plane_basis, scale, calculator, normal is not None, ray_context)
+        self._q_arrow_state = (arrow, plane_basis, scale, calculator, normal is not None, ray_context, target_marker)
         self._update_q_title(flat, calculator, normal is not None)
         handles = []
         if constraint is not None and visible is not None:
@@ -2041,8 +1984,12 @@ class FourCHWidget(qt.QWidget):
             reference = tuple(direction / length)
             if mode == "double_diffraction":
                 reference = (reference, calculator.wavelength * length / (4 * np.pi))
-        if mode == "equal_incidence_exit" and not self._use_surface.isChecked():
-            raise ValueError("Equal incidence and exit requires a surface normal.")
+        if mode in ("equal_incidence_exit", "constant_alpha", "constant_beta") and not self._use_surface.isChecked():
+            raise ValueError("This constraint requires a surface normal.")
+        if mode == "zone":
+            normal_hkl = calculator.zone_normal(*options["reference"])
+            direction = calculator.ub @ normal_hkl
+            reference = tuple(direction / np.linalg.norm(direction))
         return mode, np.deg2rad(options["value"]), reference
 
     def _qspace_filter_subset(self, surface):
@@ -2050,14 +1997,36 @@ class FourCHWidget(qt.QWidget):
                 2 * int(surface and self._q_incidence.isChecked()) +
                 4 * int(surface and self._q_exit.isChecked()))
 
-    def _calculator(self):
+    def _orientation_reflections(self):
         orientation = []
         for row in self._orientation:
             values = _values(row)
             orientation.append(Reflection(values[:3], Angles(*values[3:])))
+        return orientation
+
+    def _update_zone_angles(self):
+        if self._mode.currentData() != "zone":
+            return
+        try:
+            geometry = FourCH(_values(self._lattice), *self._orientation_reflections(),
+                              wavelength=1.0)
+            chi, phi = _align_q_plane(
+                geometry.ub, [_values(row) for row in self._zone_vectors],
+                _Q_EXPLORER_DEFAULTS[1:3], ((-180.0, 180.0), (-180.0, 180.0)),
+            )
+            values = (f"χ: {chi:.4f}°", f"φ: {phi:.4f}°")
+            detail = "Zone orientation closest to the default χ and φ."
+        except ValueError as error:
+            values = ("χ: —", "φ: —")
+            detail = str(error)
+        for label, value in zip(self._zone_angles, values):
+            label.setText(value)
+            label.setToolTip(detail)
+
+    def _calculator(self):
         limits = {name: _values(pair) for name, pair in self._limits.items()}
         return FourCH(
-            _values(self._lattice), *orientation,
+            _values(self._lattice), *self._orientation_reflections(),
             wavelength=self._wavelength_angstrom,
             surface_normal=_values(self._normal) if self._use_surface.isChecked() else None,
             motor_limits=limits,
@@ -2077,25 +2046,11 @@ class FourCHWidget(qt.QWidget):
                 columns.add(column)
         return columns
 
-    def _forward_reference(self, calculator, mode):
-        if mode != "psi_constant" or self._reference_source.currentIndex() == 0:
-            return _values(self._reference)
-
-        first, second = (calculator.b @ _values(row) for row in self._zone_vectors)
-        normal = np.cross(first, second)
-        scale = np.linalg.norm(first) * np.linalg.norm(second)
-        if np.linalg.norm(normal) <= 1e-12 * scale:
-            raise ValueError("Choose two nonzero, nonparallel HKLs to define the zone.")
-        reference = np.linalg.solve(calculator.b, normal)
-        reference /= np.max(np.abs(reference))
-        formatted = ", ".join(f"{value:.4f}" for value in reference)
-        self._zone_normal_label.setText(f"Zone normal (reference HKL): ({formatted})")
-        return tuple(reference)
-
     def _forward_options(self, calculator):
         mode = self._mode.currentData()
         return dict(mode=mode, value=self._constraint_value.value(),
-                    reference=self._forward_reference(calculator, mode))
+                    reference=(tuple(_values(row) for row in self._zone_vectors)
+                               if mode == "zone" else _values(self._reference)))
 
     def _clear_forward(self):
         self._forward_trajectory_points = []
@@ -2120,7 +2075,6 @@ class FourCHWidget(qt.QWidget):
 
     def _calculate_forward(self):
         self._clear_forward()
-        self._zone_normal_label.clear()
         try:
             calculator = self._calculator()
             options = self._forward_options(calculator)
@@ -2184,12 +2138,19 @@ class FourCHWidget(qt.QWidget):
     def _build_trajectory(self):
         panel = qt.QWidget()
         layout = qt.QVBoxLayout(panel)
+        entry = qt.QHBoxLayout()
+        self._trajectory_input = _inline_hkl(entry, (0.1, 0.1, 1))
+        add = qt.QPushButton("Add to Q-space trajectory")
+        add.clicked.connect(self._add_trajectory_hkl)
+        entry.addWidget(add)
+        entry.addStretch()
+        layout.addLayout(entry)
         self._trajectory_status = qt.QLabel()
         self._trajectory_status.setWordWrap(True)
         layout.addWidget(self._trajectory_status)
         self._trajectory_table = _table(
             ("#", *_HKL_LABELS, "th (°)", "chi (°)", "phi (°)", "tth (°)",
-             "Incidence (°)", "Exit (°)", "Enabled")
+             "Incidence (°)", "Exit (°)", "Energy (eV)", "Enabled")
         )
         self._trajectory_table.setSelectionBehavior(qt.QAbstractItemView.SelectionBehavior.SelectRows)
         layout.addWidget(self._trajectory_table, 1)
@@ -2201,6 +2162,7 @@ class FourCHWidget(qt.QWidget):
             ("Move down", lambda: self._move_trajectory_rows(1)),
             ("Enable / disable", self._toggle_trajectory_rows),
             ("Remove", self._remove_trajectory_rows),
+            ("Recalculate", self._recalculate_trajectory),
         ):
             button = qt.QPushButton(label)
             button.clicked.connect(callback)
@@ -2250,8 +2212,9 @@ class FourCHWidget(qt.QWidget):
     @staticmethod
     def _trajectory_point(calculator, hkl, angles, surface):
         alpha, beta = map(float, calculator.surface_angles(angles)) if surface else (None, None)
-        return dict(zip((*_HKL, *_AXES, "incidence", "exit", "enabled"),
-                        (*map(float, hkl), *map(float, angles), alpha, beta, True)))
+        return dict(zip((*_HKL, *_AXES, "incidence", "exit", "energy", "enabled"),
+                        (*map(float, hkl), *map(float, angles), alpha, beta,
+                         wavelength_from_energy(1.0) / calculator.wavelength, True)))
 
     def _add_trajectory_points(self, points):
         if not points:
@@ -2275,16 +2238,58 @@ class FourCHWidget(qt.QWidget):
             return
         self._add_trajectory_points([point])
 
+    def _solve_trajectory_hkl(self, hkl, previous=None):
+        calculator = self._calculator()
+        angles = calculator.forward(hkl, **self._forward_options(calculator))
+        if self._fixed_tth_mode.isChecked():
+            angles = [pose for pose in angles if abs(pose.tth - self._tth.value()) <= 5e-5]
+        candidates = self._q_target_candidates(calculator, [(hkl, angles)])
+        if not candidates:
+            raise ValueError("No solution with the current calculation settings and filters.")
+        if previous is None:
+            _, pose = self._closest_q_solution(candidates)
+        else:
+            old = np.array([previous[axis] for axis in _AXES])
+            _, pose = min(candidates, key=lambda item: np.linalg.norm(np.asarray(item[1]) - old))
+        return self._trajectory_point(calculator, hkl, pose, self._use_surface.isChecked())
+
+    def _add_trajectory_hkl(self):
+        try:
+            point = self._solve_trajectory_hkl(_values(self._trajectory_input))
+        except ValueError as error:
+            qt.QMessageBox.information(self, "Add to Q-space trajectory", str(error))
+            return
+        self._add_trajectory_points([point])
+
+    def _recalculate_trajectory(self):
+        selected = self._selected_trajectory_rows()
+        errors = []
+        for row in selected:
+            old = self._trajectory[row]
+            hkl = tuple(old[key] for key in _HKL)
+            try:
+                point = self._solve_trajectory_hkl(hkl, previous=old)
+            except ValueError as error:
+                errors.append(f"{hkl}: {error}")
+                continue
+            point["enabled"] = old["enabled"]
+            self._trajectory[row] = point
+        self._refresh_trajectory(selected)
+        self._trajectory_status.setText(f"Recalculated {len(selected) - len(errors)} points.")
+        if errors:
+            qt.QMessageBox.information(self, "Recalculate", "\n".join(errors))
+
     def _selected_trajectory_rows(self):
         return sorted({index.row() for index in self._trajectory_table.selectedIndexes()})
 
     def _update_trajectory_actions(self):
         selected = self._selected_trajectory_rows()
-        up, down, toggle, remove = self._trajectory_actions
+        up, down, toggle, remove, recalculate = self._trajectory_actions
         up.setEnabled(bool(selected) and selected[0] > 0)
         down.setEnabled(bool(selected) and selected[-1] < len(self._trajectory) - 1)
         toggle.setEnabled(bool(selected))
         remove.setEnabled(bool(selected))
+        recalculate.setEnabled(bool(selected))
         self._trajectory_export.setEnabled(bool(selected))
         self._trajectory_export_all.setEnabled(bool(self._trajectory))
         self._queue_qspace()
@@ -2292,7 +2297,7 @@ class FourCHWidget(qt.QWidget):
     def _refresh_trajectory(self, selected=()):
         table = self._trajectory_table
         blocked = table.blockSignals(True)
-        keys = (*_HKL, *_AXES, "incidence", "exit", "enabled")
+        keys = (*_HKL, *_AXES, "incidence", "exit", "energy", "enabled")
         table.setRowCount(0)
         rows = []
         enabled_count = 0
@@ -2342,19 +2347,21 @@ class FourCHWidget(qt.QWidget):
                 if key in _HKL:
                     key = key.upper()
                     formatted = f"{value:.4f}"
+                elif key == "energy":
+                    formatted = f"{value:.4f}"
                 elif key in (*_AXES, "incidence", "exit") and value is not None:
                     formatted = f"{value:.3f}"
                 else:
                     formatted = repr(value)
                 fields.append(f"{key!r}: {formatted}")
             rows.append("    {" + ", ".join(fields) + "},")
-        return "\n".join(("q_points = [", *rows, "]"))
+        return "\n".join(("[", *rows, "]"))
 
     def _show_trajectory_export(self, *, all_rows=False):
-        text = self._trajectory_export_text(all_rows=all_rows)
+        text = "q_points = " + self._trajectory_export_text(all_rows=all_rows)
         dialog = qt.QDialog(self)
         dialog.setWindowTitle("Q-space trajectory – Python list")
-        dialog.resize(760, 420)
+        dialog.resize(660, 420)
         layout = qt.QVBoxLayout(dialog)
         content = qt.QPlainTextEdit()
         content.setReadOnly(True)
