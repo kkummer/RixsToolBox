@@ -291,7 +291,11 @@ class MainWindow(qt.QWidget):
             x, y, legend, info = curve
 
             if self.derivCheckBox.isChecked():
-                x, y = self.simpleMath.derivate(x, y)
+                try:
+                    x, y = self.simpleMath.derivate(x, y)
+                except ValueError:
+                    continue
+                    
                 if y.mean() < 0:
                     y *= -1
 

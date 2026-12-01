@@ -154,6 +154,8 @@ fourc_icon = [
 
 
 _Q_MARKER_COLOR = "#b45309"
+_TARGET_HKL_DEFAULT = (0, 0, 1)
+_Q_START_HKL = (0.1, 0, 1.2)
 _Q_EXPLORER_DEFAULTS = (75, -90, 45, 150)
 _AXES = ("th", "chi", "phi", "tth")
 _HKL = ("h", "k", "l")
@@ -770,6 +772,9 @@ class FourCHWidget(qt.QWidget):
         self._qspace_timer.setSingleShot(True)
         self._qspace_timer.timeout.connect(self._plot_qspace)
         self._tabs.addTab(self._build_qspace(), "Q space")
+        for calculation_field, q_field in zip(self._forward_hkl, self._q_target_hkl):
+            calculation_field.valueChanged.connect(q_field.setValue)
+            q_field.valueChanged.connect(calculation_field.setValue)
         self._tabs.addTab(self._build_trajectory(), "Q-space trajectory")
         self._tabs.currentChanged.connect(self._queue_qspace)
         layout.addWidget(self._tabs, 1)
@@ -794,6 +799,10 @@ class FourCHWidget(qt.QWidget):
         self._wavelength.valueChanged.connect(self._refresh_energy)
         self._update_surface_constraint(self._use_surface.isChecked())
         self._update_calculation_type()
+        calculator = self._calculator()
+        angles = calculator.forward(_Q_START_HKL, **self._forward_options(calculator))
+        candidates = self._q_target_candidates(calculator, [(_Q_START_HKL, angles)])
+        self._apply_q_solution(candidates, update_target=False)
         self._queue_backward()
 
     def _build_alignment(self):
@@ -988,7 +997,7 @@ class FourCHWidget(qt.QWidget):
         target = qt.QWidget()
         target_layout = qt.QHBoxLayout(target)
         target_layout.setContentsMargins(0, 0, 0, 0)
-        self._forward_hkl = _inline_hkl(target_layout, (0, 0, 0))
+        self._forward_hkl = _inline_hkl(target_layout, _TARGET_HKL_DEFAULT)
         form.addRow("Target", target)
 
         layout.addLayout(form)
@@ -998,6 +1007,9 @@ class FourCHWidget(qt.QWidget):
         self._reachable.setChecked(True)
         self._reachable.setToolTip("Uncheck to show solutions outside the motor limits in grey.")
         self._add_forward_to_trajectory = qt.QPushButton("Add selected solutions to Q-space trajectory")
+        font = self._add_forward_to_trajectory.font()
+        font.setBold(True)
+        self._add_forward_to_trajectory.setFont(font)
         self._add_forward_to_trajectory.setEnabled(False)
         self._add_forward_to_trajectory.clicked.connect(self._save_forward_selection)
         action.addWidget(self._reachable)
@@ -1169,7 +1181,7 @@ class FourCHWidget(qt.QWidget):
         target_layout = qt.QHBoxLayout()
         target_controls.addLayout(target_layout)
         target_layout.addWidget(qt.QLabel("Target HKL"), alignment=qt.Qt.AlignmentFlag.AlignBottom)
-        target_fields, self._q_target_hkl = _number_row(_HKL_LABELS, (0, 0, 0), step=0.01)
+        target_fields, self._q_target_hkl = _number_row(_HKL_LABELS, _TARGET_HKL_DEFAULT, step=0.01)
         target_layout.addWidget(target_fields)
         for field in self._q_target_hkl:
             field.valueChanged.connect(self._queue_qspace)
@@ -1203,11 +1215,13 @@ class FourCHWidget(qt.QWidget):
         self._q_reset.clicked.connect(self._reset_q_rotation)
         controls.addWidget(self._q_reset, alignment=qt.Qt.AlignmentFlag.AlignHCenter)
         separator()
+        controls.addWidget(qt.QLabel("Restrict accessible Q-space to"),
+                           alignment=qt.Qt.AlignmentFlag.AlignHCenter)
         filters = qt.QHBoxLayout()
-        self._q_motor_limits = qt.QCheckBox("Apply motor limits")
+        self._q_motor_limits = qt.QCheckBox("Motor limits")
         self._q_motor_limits.setChecked(True)
-        self._q_incidence = qt.QCheckBox("Incidence ≥ 0")
-        self._q_exit = qt.QCheckBox("Exit ≥ 0")
+        self._q_incidence = qt.QCheckBox("Incidence ≥ 0°")
+        self._q_exit = qt.QCheckBox("Exit ≥ 0°")
         self._q_incidence.setChecked(True)
         self._q_exit.setChecked(True)
         for checkbox in (self._q_motor_limits, self._q_incidence, self._q_exit):
@@ -1217,18 +1231,12 @@ class FourCHWidget(qt.QWidget):
             checkbox.toggled.connect(self._queue_qspace)
             checkbox.setEnabled(self._use_surface.isChecked())
             self._use_surface.toggled.connect(checkbox.setEnabled)
-        self._q_apply_constraint = qt.QCheckBox("Apply calculation constraint")
+        self._q_apply_constraint = qt.QCheckBox("Calculation constraint")
+        filters.addWidget(self._q_apply_constraint)
         self._q_apply_constraint.toggled.connect(self._queue_qspace)
-        self._q_zoom = qt.QCheckBox("Zoom to available Q space")
-        self._q_zoom.setChecked(False)
-        self._q_zoom.toggled.connect(self._queue_qspace)
         controls.addLayout(filters)
         controls.setAlignment(filters, qt.Qt.AlignmentFlag.AlignHCenter)
-        display_options = qt.QHBoxLayout()
-        display_options.addWidget(self._q_apply_constraint)
-        display_options.addWidget(self._q_zoom)
-        controls.addLayout(display_options)
-        controls.setAlignment(display_options, qt.Qt.AlignmentFlag.AlignHCenter)
+        separator()
         projection_options = qt.QHBoxLayout()
         projection_options.addWidget(qt.QLabel("Project along"))
         self._q_projection_direction = qt.QComboBox()
@@ -1238,10 +1246,14 @@ class FourCHWidget(qt.QWidget):
         controls.addLayout(projection_options)
         controls.setAlignment(projection_options, qt.Qt.AlignmentFlag.AlignHCenter)
         self._q_projection_direction.currentIndexChanged.connect(self._update_q_projection_direction)
-        self._q_show_scattering_plane = qt.QCheckBox("Show scattering plane")
+        self._q_show_scattering_plane = qt.QCheckBox("Show scattering plane in projection")
         self._q_show_scattering_plane.setChecked(True)
         self._q_show_scattering_plane.toggled.connect(self._queue_qspace)
-        controls.addWidget(self._q_show_scattering_plane, alignment=qt.Qt.AlignmentFlag.AlignHCenter)
+        projection_options.addWidget(self._q_show_scattering_plane)
+        self._q_zoom = qt.QCheckBox("Zoom to accessible Q-space")
+        self._q_zoom.setChecked(False)
+        self._q_zoom.toggled.connect(self._queue_qspace)
+        controls.addWidget(self._q_zoom, alignment=qt.Qt.AlignmentFlag.AlignHCenter)
         self._qspace_status = qt.QLabel()
         self._qspace_status.setWordWrap(True)
         self._qspace_status.setAlignment(qt.Qt.AlignmentFlag.AlignHCenter)
@@ -1259,6 +1271,9 @@ class FourCHWidget(qt.QWidget):
         self._q_projection_canvas.mpl_connect("button_release_event", self._end_projection_drag)
         separator()
         add_current = qt.QPushButton("Add to Q-space trajectory")
+        font = add_current.font()
+        font.setBold(True)
+        add_current.setFont(font)
         add_current.clicked.connect(self._add_current_q_to_trajectory)
         controls.addWidget(add_current, alignment=qt.Qt.AlignmentFlag.AlignHCenter)
         controls.addStretch()
@@ -1476,10 +1491,7 @@ class FourCHWidget(qt.QWidget):
         if target_marker is not None:
             angles = Angles(*_values(self._q_rotation_fields), detector.value())
             hkl = calculator.backward(angles)
-            for field, value in zip(self._q_target_hkl, hkl):
-                blocked = field.blockSignals(True)
-                field.setValue(value)
-                field.blockSignals(blocked)
+            self._set_target_hkl(hkl)
             x, y = arrow.xy
             target_marker.set_data([x], [y])
             target_marker.set_alpha(1.0)
@@ -1779,16 +1791,24 @@ class FourCHWidget(qt.QWidget):
 
         return min(candidates, key=travel)
 
+    def _set_target_hkl(self, hkl):
+        for fields in (self._forward_hkl, self._q_target_hkl):
+            for field, value in zip(fields, hkl):
+                blocked = field.blockSignals(True)
+                field.setValue(value)
+                field.blockSignals(blocked)
+        self._queue_forward()
+
     def _apply_q_solution(self, candidates, *, update_target=True):
         fields = (*self._q_rotation_fields, self._q_detector_angle)
         hkl, angles = self._closest_q_solution(candidates)
-        if update_target:
-            fields = (*fields, *self._q_target_hkl)
-        for field, value in zip(fields, (*angles, *hkl)):
+        for field, value in zip(fields, angles):
             blocked = field.blockSignals(True)
             field.setValue(value)
             field.blockSignals(blocked)
         self._q_rotation = _q_sample_rotation(_values(self._q_rotation_fields))
+        if update_target:
+            self._set_target_hkl(hkl)
         return hkl, angles
 
     def _move_q_to_target(self):
@@ -2032,7 +2052,7 @@ class FourCHWidget(qt.QWidget):
         notes = []
         if visible is None:
             notes.append("No reachable intersection with the scattering plane.")
-        if target_off_plane:
+        if not fixed and target_off_plane:
             notes.append("Target HKL is off the scattering plane; × shows its projection.")
         if not markers_shown:
             notes.append("The HKL grid is too dense to display at this energy.")
@@ -2280,6 +2300,9 @@ class FourCHWidget(qt.QWidget):
         entry = qt.QHBoxLayout()
         self._trajectory_input = _inline_hkl(entry, (0.1, 0.1, 1))
         add = qt.QPushButton("Add to Q-space trajectory")
+        font = add.font()
+        font.setBold(True)
+        add.setFont(font)
         add.clicked.connect(self._add_trajectory_hkl)
         entry.addWidget(add)
         entry.addStretch()
