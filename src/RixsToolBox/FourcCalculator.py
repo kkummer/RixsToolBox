@@ -3,7 +3,11 @@
 The calculator is supplied by the id32_diffractometer package.
 """
 
+import ast
+import json
+import math
 import sys
+from pathlib import Path
 
 import numpy as np
 from PyMca5.PyMcaGui import PyMcaQt as qt
@@ -154,6 +158,7 @@ fourc_icon = [
 
 
 _Q_MARKER_COLOR = "#b45309"
+_Q_CONSTRAINT_LINE = {"color": "#223d73", "linestyle": "-.", "linewidth": 0.8}
 _TARGET_HKL_DEFAULT = (0, 0, 1)
 _Q_START_HKL = (0.1, 0, 1.2)
 _Q_EXPLORER_DEFAULTS = (75, -90, 45, 150)
@@ -175,8 +180,28 @@ _MODES = (
 )
 
 
-def _number(value, minimum=-1e6, maximum=1e6, *, step=1.0):
-    field = qt.QDoubleSpinBox()
+class _OrientationAngleSpinBox(qt.QDoubleSpinBox):
+    def mousePressEvent(self, event):
+        if event.button() == qt.Qt.MouseButton.LeftButton:
+            option = qt.QStyleOptionSpinBox()
+            self.initStyleOption(option)
+            position = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            control = self.style().hitTestComplexControl(
+                qt.QStyle.ComplexControl.CC_SpinBox, option, position, self,
+            )
+            if control == qt.QStyle.SubControl.SC_SpinBoxUp:
+                self.stepUp()
+                event.accept()
+                return
+            if control == qt.QStyle.SubControl.SC_SpinBoxDown:
+                self.stepDown()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+
+def _number(value, minimum=-1e6, maximum=1e6, *, step=1.0, single_click=False):
+    field = _OrientationAngleSpinBox() if single_click else qt.QDoubleSpinBox()
     field.setDecimals(4)
     field.setRange(minimum, maximum)
     field.setSingleStep(step)
@@ -260,7 +285,7 @@ class _ResultsTable(qt.QTableWidget):
 
 
 class _QSpaceCanvases(qt.QWidget):
-    """Fit both plot canvases into equal squares within the available area."""
+    """Fit both plot canvases side by side in the available area."""
 
     _minimum_side = 260
     _spacing = 10
@@ -290,13 +315,13 @@ class _QSpaceCanvases(qt.QWidget):
     def _position_canvases(self):
         columns = 2 if self._paired else 1
         gap = self._spacing if self._paired else 0
-        side = max(0, min(self.height() - self._readout_height, (self.width() - gap) // columns))
-        left = (self.width() - columns * side - gap) // 2
+        width = max(0, (self.width() - gap) // columns)
+        height = max(0, self.height() - self._readout_height)
         pairs = (self._scattering, self._projection) if self._paired else (self._scattering,)
         for column, (canvas, readout) in enumerate(pairs):
-            x = left + column * (side + gap)
-            canvas.setGeometry(x, 0, side, side)
-            readout.setGeometry(x, side, side, self._readout_height)
+            x = column * (width + gap)
+            canvas.setGeometry(x, 0, width, height)
+            readout.setGeometry(x, height, width, self._readout_height)
 
 
 def _table(headers):
@@ -344,6 +369,28 @@ def _periodic_motor_limit(angle, low, high):
     """Test whether any equivalent sample motor setting is within bounds."""
     tolerance = np.deg2rad(1e-9)
     return (angle - low + tolerance) % (2 * np.pi) <= high - low + 2 * tolerance
+
+
+def _projection_depths(closest, perpendicular, unit, elastic, detector_limits, constraint):
+    """Sample the elastic chord and include exact motor and zone intersections."""
+    inside = perpendicular <= elastic * (1 + 1e-12)
+    chord = np.sqrt(np.maximum(elastic**2 - perpendicular**2, 0))
+    if constraint is not None and constraint[0] == "zone":
+        normal = constraint[2]
+        slope = unit @ normal
+        if abs(slope) > 1e-12:
+            depth = -(closest @ normal) / slope
+            valid = inside & (np.abs(depth) <= chord + 1e-12 * elastic)
+            return depth[:, None], valid[:, None]
+
+    detector_bounds = elastic * np.abs(np.sin(np.clip(detector_limits, -np.pi, np.pi) / 2))
+    offsets = np.sqrt(np.maximum(detector_bounds**2 - perpendicular[:, None]**2, 0))
+    depths = np.column_stack((
+        chord[:, None] * np.linspace(-1, 1, 17), -offsets, offsets,
+    ))
+    if constraint is not None and constraint[0] == "zone":
+        inside &= np.abs(closest @ constraint[2]) <= 1e-12 * elastic
+    return depths, np.broadcast_to(inside[:, None], depths.shape)
 
 
 def _projection_flags(targets, tth, limits, normal, constraint=None):
@@ -564,7 +611,7 @@ def _plane_pose_flags(points, tth, sample, chi_phi, limits, normal, constraint):
 
 
 def _projection_contours(coordinates, coverage, classify, subset):
-    """Trace filled regions and refine edge crossings with the exact predicate."""
+    """Trace filled regions and refine edge crossings with the coverage predicate."""
     from contourpy import contour_generator
     from matplotlib.path import Path
 
@@ -888,7 +935,8 @@ class FourCHWidget(qt.QWidget):
             ):
                 if row == 1:
                     grid.addWidget(_heading(name), 0, col)
-                field = _number(value, step=0.01 if col <= len(_HKL) else 1.0)
+                is_angle = col > len(_HKL)
+                field = _number(value, step=1.0 if is_angle else 0.01, single_click=is_angle)
                 grid.addWidget(field, row, col)
                 fields.append(field)
             self._orientation.append(fields)
@@ -1128,8 +1176,7 @@ class FourCHWidget(qt.QWidget):
         self._queue_forward()
         if self._fixed_tth_mode.isChecked():
             self._q_constraint_pending = True
-        if self._q_apply_constraint.isChecked() or self._fixed_tth_mode.isChecked():
-            self._queue_qspace()
+        self._queue_qspace()
 
     def _build_qspace(self):
         # Import after PyMcaQt so Matplotlib uses the same Qt binding.
@@ -1237,23 +1284,13 @@ class FourCHWidget(qt.QWidget):
         controls.addLayout(filters)
         controls.setAlignment(filters, qt.Qt.AlignmentFlag.AlignHCenter)
         separator()
-        projection_options = qt.QHBoxLayout()
-        projection_options.addWidget(qt.QLabel("Project along"))
         self._q_projection_direction = qt.QComboBox()
         self._q_projection_direction.addItems(_HKL_LABELS)
         self._q_projection_direction.setCurrentIndex(2)
-        projection_options.addWidget(self._q_projection_direction)
-        controls.addLayout(projection_options)
-        controls.setAlignment(projection_options, qt.Qt.AlignmentFlag.AlignHCenter)
         self._q_projection_direction.currentIndexChanged.connect(self._update_q_projection_direction)
         self._q_show_scattering_plane = qt.QCheckBox("Show scattering plane in projection")
         self._q_show_scattering_plane.setChecked(True)
         self._q_show_scattering_plane.toggled.connect(self._queue_qspace)
-        projection_options.addWidget(self._q_show_scattering_plane)
-        self._q_zoom = qt.QCheckBox("Zoom to accessible Q-space")
-        self._q_zoom.setChecked(False)
-        self._q_zoom.toggled.connect(self._queue_qspace)
-        controls.addWidget(self._q_zoom, alignment=qt.Qt.AlignmentFlag.AlignHCenter)
         self._qspace_status = qt.QLabel()
         self._qspace_status.setWordWrap(True)
         self._qspace_status.setAlignment(qt.Qt.AlignmentFlag.AlignHCenter)
@@ -1269,7 +1306,6 @@ class FourCHWidget(qt.QWidget):
         self._q_projection_canvas.mpl_connect("motion_notify_event", self._show_projection_hkl)
         self._q_projection_canvas.mpl_connect("figure_leave_event", self._show_projection_hkl)
         self._q_projection_canvas.mpl_connect("button_release_event", self._end_projection_drag)
-        separator()
         add_current = qt.QPushButton("Add to Q-space trajectory")
         font = add_current.font()
         font.setBold(True)
@@ -1287,8 +1323,37 @@ class FourCHWidget(qt.QWidget):
             self._qspace_canvas, self._q_projection_canvas,
             self._qspace_cursor, self._q_projection_status,
         )
+        self._q_fit_accessible = False
+        self._q_view_limits = {}
+        self._q_axis_units = {}
+        self._q_target_click = None
+        self._q_plane_coverage = None
+        self._q_pan = None
+        navigation = qt.QHBoxLayout()
+        navigation.addStretch()
+        for label, fit in (("Reset zoom", False), ("Zoom to accessible Q-space", True)):
+            button = qt.QPushButton(label)
+            button.clicked.connect(lambda checked=False, fit=fit: self._set_q_view(fit))
+            navigation.addWidget(button)
+        navigation.addSpacing(12)
+        navigation.addWidget(qt.QLabel("Project along"))
+        navigation.addWidget(self._q_projection_direction)
+        navigation.addWidget(self._q_show_scattering_plane)
+        navigation.addStretch()
+        plot.addLayout(navigation)
         plot.addWidget(self._q_plot_canvases, 1)
+        for canvas in (self._qspace_canvas, self._q_projection_canvas):
+            canvas.mpl_connect("resize_event", self._queue_qspace)
+            canvas.mpl_connect("scroll_event", self._zoom_q_view)
+            canvas.mpl_connect("button_press_event", self._start_q_pan)
+            canvas.mpl_connect("motion_notify_event", self._move_q_pan)
+            canvas.mpl_connect("button_release_event", self._end_q_pan)
+            canvas.mpl_connect("button_press_event", self._start_q_target_click)
+            canvas.mpl_connect("motion_notify_event", self._cancel_q_target_click_on_drag)
+            canvas.mpl_connect("button_release_event", self._finish_q_target_click)
         self._qspace_hkl = None
+        self._q_lab_to_plane = None
+        self._q_projection_to_plane = None
         self._q_tip_drag = False
         self._q_arrow_state = None
         self._qspace_canvas.mpl_connect("motion_notify_event", self._show_qspace_hkl)
@@ -1301,6 +1366,175 @@ class FourCHWidget(qt.QWidget):
                 field.valueChanged.connect(self._sync_q_rotation_limits)
         self._sync_q_rotation_limits()
         return panel
+
+    def _set_q_view(self, fit_accessible):
+        self._q_fit_accessible = fit_accessible
+        self._q_view_limits.clear()
+        self._q_pan = None
+        self._queue_qspace()
+
+    @staticmethod
+    def _q_control_pressed(event):
+        return ("ctrl" in (event.key or "").split("+")
+                or bool(qt.QApplication.keyboardModifiers() & qt.Qt.KeyboardModifier.ControlModifier))
+
+    def _set_q_view_limits(self, ax, limits):
+        self._q_view_limits[ax] = limits
+        ax.set(xlim=limits[0], ylim=limits[1])
+        ax.figure.canvas.draw_idle()
+
+    def _q_view_links(self, source):
+        if self._q_projection_to_plane is None:
+            return None, None
+        if source is self._qspace_axes:
+            _, frame, _ = self._projection_frame()
+            return self._q_projection_axes, (self._qspace_hkl @ frame).T
+        return self._qspace_axes, self._q_projection_to_plane
+
+    def _zoom_q_view(self, event):
+        ax = event.inaxes
+        if ax not in (self._qspace_axes, self._q_projection_axes) or not event.step:
+            return
+        if (ax.get_aspect() == "auto" or event.xdata is None or event.ydata is None
+                or self._q_pan is not None or self._q_tip_drag or self._q_projection_drag):
+            return
+        factor = 1.2 ** -float(np.clip(event.step, -10, 10))
+        center = np.array([event.xdata, event.ydata])[:, None]
+        limits = np.array([ax.get_xlim(), ax.get_ylim()])
+        limits = center + (limits - center) * factor
+        self._set_q_view_limits(ax, limits)
+
+        other, transform = self._q_view_links(ax)
+        if other is None or not other.get_visible() or other.get_aspect() == "auto":
+            return
+        shared = np.any(np.abs(transform) > 1e-10, axis=1)
+        bounds = np.array([other.get_xlim(), other.get_ylim()])
+        midpoint = bounds.mean(axis=1)
+        midpoint[shared] = (transform @ limits.mean(axis=1))[shared]
+        half_width = np.diff(bounds, axis=1)[:, 0] * factor / 2
+        self._set_q_view_limits(other, np.column_stack((midpoint - half_width, midpoint + half_width)))
+
+    def _match_q_plot_scale(self, plots):
+        spans = {}
+        for ax in plots:
+            if ax not in self._q_axis_units or not ax.get_visible():
+                continue
+            box = ax.get_position(original=True).transformed(ax.figure.transFigure)
+            pixels = np.array([box.width, box.height])
+            if np.all(pixels > 0):
+                spans[ax] = pixels / self._q_axis_units[ax]
+        if not spans:
+            return
+
+        bounds = {ax: np.array([ax.get_xlim(), ax.get_ylim()]) for ax in spans}
+        q_per_pixel = max(np.max(np.diff(bounds[ax], axis=1)[:, 0] / span)
+                          for ax, span in spans.items())
+        for ax, span in spans.items():
+            midpoint = bounds[ax].mean(axis=1)
+            half_width = span * q_per_pixel / 2
+            limits = np.column_stack((midpoint - half_width, midpoint + half_width))
+            ax.set(xlim=limits[0], ylim=limits[1])
+
+    def _align_automatic_q_views(self):
+        plane, projection = self._qspace_axes, self._q_projection_axes
+        _, forward = self._q_view_links(plane)
+        if forward is None:
+            return
+        reverse = self._q_projection_to_plane
+        plane_bounds = np.array([plane.get_xlim(), plane.get_ylim()])
+        projection_bounds = np.array([projection.get_xlim(), projection.get_ylim()])
+        # A shared axis has a one-to-one mapping in both directions. Use
+        # the union so both automatic views still contain their full regions.
+        for axis, row in enumerate(forward):
+            components = np.flatnonzero(np.abs(row) > 1e-10)
+            if len(components) != 1:
+                continue
+            index = components[0]
+            reciprocal = np.zeros(2)
+            reciprocal[axis] = 1 / row[index]
+            if not np.allclose(reverse[index], reciprocal, atol=1e-10, rtol=0):
+                continue
+            combined = np.r_[projection_bounds[axis], row[index] * plane_bounds[index]]
+            projection_bounds[axis] = combined.min(), combined.max()
+            plane_bounds[index] = np.sort(projection_bounds[axis] / row[index])
+        plane.set(xlim=plane_bounds[0], ylim=plane_bounds[1])
+        projection.set(xlim=projection_bounds[0], ylim=projection_bounds[1])
+
+    def _start_q_pan(self, event):
+        ax = event.inaxes
+        if event.button != 1 or ax not in (self._qspace_axes, self._q_projection_axes):
+            return
+        if self._q_control_pressed(event):
+            inverse = ax.transData.frozen().inverted()
+            origin = inverse.transform((event.x, event.y))
+            limits = {
+                plot: np.array([plot.get_xlim(), plot.get_ylim()])
+                for plot in (self._qspace_axes, self._q_projection_axes)
+                if plot.get_visible() and plot.get_aspect() != "auto"
+            }
+            if ax in limits:
+                other, linked = self._q_view_links(ax)
+                self._q_pan = ax, inverse, origin, limits, other, linked if other in limits else None
+
+    def _move_q_pan(self, event):
+        if self._q_pan is None:
+            return
+        ax, inverse, origin, limits, other, linked = self._q_pan
+        if event.canvas is ax.figure.canvas:
+            shift = origin - inverse.transform((event.x, event.y))
+            self._set_q_view_limits(ax, limits[ax] + shift[:, None])
+            if linked is not None:
+                other_shift = linked @ shift
+                self._set_q_view_limits(other, limits[other] + other_shift[:, None])
+
+    def _end_q_pan(self, event):
+        if event.button == 1:
+            self._q_pan = None
+
+    def _start_q_target_click(self, event):
+        if (event.button == 1 and event.inaxes in (self._qspace_axes, self._q_projection_axes)
+                and not self._q_control_pressed(event)):
+            self._q_target_click = event.inaxes, event.x, event.y
+
+    def _cancel_q_target_click_on_drag(self, event):
+        if self._q_target_click is not None:
+            ax, x, y = self._q_target_click
+            if event.canvas is ax.figure.canvas and np.hypot(event.x - x, event.y - y) > 4:
+                self._q_target_click = None
+
+    def _finish_q_target_click(self, event):
+        if event.button != 1 or self._q_target_click is None:
+            return
+        self._cancel_q_target_click_on_drag(event)
+        click = self._q_target_click
+        self._q_target_click = None
+        if click is None or event.inaxes is not click[0] or event.xdata is None or event.ydata is None:
+            return
+        point = np.array([[event.xdata, event.ydata]])
+        if event.inaxes is self._qspace_axes:
+            if self._q_plane_coverage is None:
+                return
+            coverage, subset = self._q_plane_coverage
+            if not coverage(point)[0, subset]:
+                return
+            target = (point @ self._qspace_hkl)[0]
+            if self._fixed_tth_mode.isChecked():
+                calculator = self._q_arrow_state[3]
+                radius = 4 * np.pi / calculator.wavelength * abs(np.sin(np.deg2rad(self._tth.value()) / 2))
+                target *= radius / np.linalg.norm(calculator.ub @ target)
+        else:
+            if self._q_fixed_hover is None:
+                return
+            lift, evaluate, subset = self._q_fixed_hover
+            roots, coverage = evaluate(point)
+            targets = lift(point, roots)[0, coverage[0, :, subset]]
+            if not len(targets):
+                return
+            # Keep the closest branch when both points project to this position.
+            current = _values(self._q_target_hkl)
+            target = min(targets, key=lambda hkl: np.linalg.norm(hkl - current))
+        self._set_target_hkl(target)
+        self._queue_qspace()
 
     def _show_qspace_hkl(self, event):
         if (event.name == "figure_leave_event" or event.inaxes is not self._qspace_axes
@@ -1337,6 +1571,8 @@ class FourCHWidget(qt.QWidget):
 
     def _update_q_projection_direction(self):
         self._q_projection_drag = False
+        self._q_pan = None
+        self._q_view_limits.clear()
         self._queue_qspace()
 
     def _projection_frame(self):
@@ -1347,7 +1583,7 @@ class FourCHWidget(qt.QWidget):
     def _projection_tth(self):
         return self._tth.value() if self._fixed_tth_mode.isChecked() else self._q_detector_angle.value()
 
-    def _queue_qspace(self):
+    def _queue_qspace(self, *_):
         if self._tabs.currentIndex() == 2:
             # Coalesce edits while the projection controls are changing.
             self._qspace_timer.start(90)
@@ -1359,6 +1595,10 @@ class FourCHWidget(qt.QWidget):
         self._q_constraint_pending = False
         ax = self._qspace_axes
         self._qspace_hkl = None
+        self._q_lab_to_plane = None
+        self._q_projection_to_plane = None
+        self._q_axis_units.clear()
+        self._q_plane_coverage = None
         self._q_arrow_state = None
         self._qspace_cursor.setText("Scattering plane")
         ax.clear()
@@ -1369,7 +1609,6 @@ class FourCHWidget(qt.QWidget):
         self._qspace_status.setText(note)
         self._qspace_status.setVisible(bool(note))
         self._style_q_axes(ax)
-        self._qspace_canvas.draw_idle()
         projection = self._q_projection_axes
         projection.clear()
         self._q_fixed_hover = None
@@ -1384,7 +1623,13 @@ class FourCHWidget(qt.QWidget):
         if not self._q_projection_drag:
             self._q_projection_status.setText(self._q_projection_note)
         self._style_q_axes(projection)
-        self._q_projection_canvas.draw_idle()
+        if not self._q_view_limits:
+            self._align_automatic_q_views()
+        for plot, limits in self._q_view_limits.items():
+            plot.set(xlim=limits[0], ylim=limits[1])
+        self._match_q_plot_scale((ax, projection))
+        for plot in (ax, projection):
+            plot.figure.canvas.draw_idle()
 
 
     @staticmethod
@@ -1430,10 +1675,12 @@ class FourCHWidget(qt.QWidget):
         return radius * np.array([-np.sin(half), np.cos(half), 0.0])
 
     @staticmethod
-    def _draw_q_arrow(ax, tip):
+    def _draw_q_arrow(ax, tip, *, expand_view=True):
         arrow = ax.annotate("", xy=tip, xytext=(0, 0),
                             arrowprops={"arrowstyle": "-|>", "color": _Q_MARKER_COLOR, "linewidth": 1.5},
                             zorder=6)
+        if not expand_view:
+            return arrow
         for limits, set_limits, value in zip((ax.get_xlim(), ax.get_ylim()),
                                              (ax.set_xlim, ax.set_ylim), tip):
             low, high = limits
@@ -1454,7 +1701,8 @@ class FourCHWidget(qt.QWidget):
         ax.set_title(f"Q = ({peak})\n{surface}", fontsize="medium")
 
     def _start_q_tip_drag(self, event):
-        if event.button != 1 or event.inaxes is not self._qspace_axes or self._q_arrow_state is None:
+        if (event.button != 1 or event.inaxes is not self._qspace_axes
+                or self._q_arrow_state is None or self._q_control_pressed(event)):
             return
         arrow = self._q_arrow_state[0]
         tip_pixels = self._qspace_axes.transData.transform(arrow.xy)
@@ -1488,7 +1736,7 @@ class FourCHWidget(qt.QWidget):
         unrotate_th = np.array([[c, s], [-s, c]])
         transfer = unrotate_th @ self._detector_q(calculator.wavelength)[:2]
         arrow.xy = (basis @ transfer) * scale
-        if target_marker is not None:
+        if not self._fixed_tth_mode.isChecked():
             angles = Angles(*_values(self._q_rotation_fields), detector.value())
             hkl = calculator.backward(angles)
             self._set_target_hkl(hkl)
@@ -1525,10 +1773,12 @@ class FourCHWidget(qt.QWidget):
 
         calculator = self._calculator()
         direction_hkl, frame, free = self._projection_frame()
+        fixed = self._fixed_tth_mode.isChecked()
         detector = np.deg2rad(self._projection_tth())
-        if detector == 0:
+        elastic = 4 * np.pi / calculator.wavelength
+        if fixed and detector == 0:
             raise ValueError("Set a nonzero tth to show the projection.")
-        radius = 4 * np.pi / calculator.wavelength * abs(np.sin(detector / 2))
+        trace_radius = elastic * abs(np.sin(detector / 2))
         limits = np.deg2rad([_values(self._limits[axis]) for axis in _AXES])
         normal = None
         if self._use_surface.isChecked():
@@ -1551,36 +1801,60 @@ class FourCHWidget(qt.QWidget):
         basis = calculator.ub @ frame
         offset = unit @ basis
         projected = basis - np.outer(unit, offset)
+        # Map a projection drag back through its physical reciprocal-space plane.
+        if self._q_lab_to_plane is not None:
+            self._q_projection_to_plane = self._q_lab_to_plane @ projected
         _, scales, axes = np.linalg.svd(projected, full_matrices=False)
-        ellipse_map = axes.T * (radius / scales)
+        ellipse_map = axes.T * (elastic / scales)
         bounds = np.linalg.norm(ellipse_map, axis=1)
 
         def lift(points, roots):
             return (points @ frame.T)[:, None, :] + roots[..., None] * direction_hkl
 
         def evaluate(points, constraint=active_constraint):
-            closest = (points @ projected.T) / radius
-            gap = 1 - np.sum(closest**2, axis=1)
-            distance = np.sqrt(np.maximum(gap, 0))
-            signed = np.column_stack((-distance, distance))
-            roots = (-(points @ offset)[:, None] + radius * signed) / direction_length
-            directions = closest[:, None, :] + signed[..., None] * unit
+            closest = points @ projected.T
+            perpendicular = np.linalg.norm(closest, axis=1)
+            if fixed:
+                gap = trace_radius**2 - perpendicular**2
+                depth = np.sqrt(np.maximum(gap, 0))
+                depths = np.column_stack((-depth, depth))
+                valid = np.broadcast_to((gap >= -1e-12 * elastic**2)[:, None], depths.shape)
+            else:
+                depths, valid = _projection_depths(
+                    closest, perpendicular, unit, elastic, limits[3], constraint,
+                )
+            roots = (depths - (points @ offset)[:, None]) / direction_length
+            vectors = closest[:, None, :] + depths[..., None] * unit
+            magnitude = np.hypot(perpendicular[:, None], depths)
+            valid = valid & (magnitude > 1e-12 * elastic)
             flags = np.zeros((*roots.shape, 8), dtype=bool)
-            indices = np.flatnonzero(gap >= -1e-12)
+            indices = np.flatnonzero(valid)
+            flat_vectors = vectors.reshape(-1, 3)
+            flat_magnitude = magnitude.ravel()
+            flat_flags = flags.reshape(-1, 8)
             for start in range(0, len(indices), 256):
                 batch = indices[start:start + 256]
-                flags[batch] = _projection_flags(
-                    directions[batch].reshape(-1, 3), detector, limits, normal, constraint,
-                ).reshape(-1, 2, 8)
+                directions = flat_vectors[batch] / flat_magnitude[batch, None]
+                if fixed:
+                    flat_flags[batch] = _projection_flags(directions, detector, limits, normal, constraint)
+                else:
+                    tth = 2 * np.arcsin(np.minimum(flat_magnitude[batch] / elastic, 1))
+                    flat_flags[batch] = (
+                        _projection_flags(directions, tth, limits, normal, constraint)
+                        | _projection_flags(directions, -tth, limits, normal, constraint)
+                    )
             return roots, flags
-
 
         angle = np.linspace(0, 2 * np.pi, 721)
         outline = (ellipse_map @ np.array([np.cos(angle), np.sin(angle)])).T
         ax.plot(*outline.T, color="0.35", linestyle=":", linewidth=0.8)
-        coordinates = [np.linspace(-1.025 * extent, 1.025 * extent, 121) for extent in bounds]
-        key = (tuple(calculator.ub.flat), radius, tuple(direction_hkl), tuple(frame.flat), detector, tuple(limits.flat),
-               None if normal is None else tuple(normal), selected)
+        if fixed and trace_radius < elastic:
+            ax.plot(*(outline * (trace_radius / elastic)).T,
+                    color="0.35", linewidth=0.8, alpha=0.6)
+        grid_size = 121 if fixed else 65
+        coordinates = [np.linspace(-1.025 * extent, 1.025 * extent, grid_size) for extent in bounds]
+        key = (tuple(calculator.ub.flat), elastic, tuple(direction_hkl), detector if fixed else None,
+               tuple(limits.flat), None if normal is None else tuple(normal))
         if self._q_fixed_cache is None or self._q_fixed_cache[0] != key:
             self._q_fixed_cache = key, {}
         _, layers = self._q_fixed_cache
@@ -1590,6 +1864,11 @@ class FourCHWidget(qt.QWidget):
                 return evaluate(points, constraint)[1].any(axis=1)
 
             if constraint not in layers:
+                # Keep the unconstrained layer and the most recently used constraint.
+                if constraint is not None:
+                    for previous in tuple(layers):
+                        if previous is not None:
+                            del layers[previous]
                 xx, yy = np.meshgrid(*coordinates)
                 coverage = classify(np.column_stack((xx.ravel(), yy.ravel())))
                 layers[constraint] = coverage.reshape(*xx.shape, 8), {}
@@ -1616,9 +1895,9 @@ class FourCHWidget(qt.QWidget):
                 boundary, lambda points: evaluate(points, selected)[1][:, :, subset].any(axis=1),
             )
             if boundary is not None:
-                ax.add_patch(PathPatch(boundary, facecolor="none", edgecolor="#223d73",
-                                       linestyle="-.", linewidth=0.8, zorder=4.5,
-                                       label=self._q_constraint_legend_label(selected[0])))
+                ax.add_patch(PathPatch(boundary, fill=False, zorder=4.5,
+                                       label=self._q_constraint_legend_label(selected[0]),
+                                       **_Q_CONSTRAINT_LINE))
             else:
                 constraint_note = "No area passes the calculation constraint and active filters."
 
@@ -1633,16 +1912,16 @@ class FourCHWidget(qt.QWidget):
                 ax.plot(*(grid[mask & inside].T / 4), marker="o", color="black",
                         linestyle="none", markersize=size, zorder=4)
 
-        if self._q_show_scattering_plane.isChecked():
-            # The fixed-tth sphere cuts the scattering plane in a circle.
-            # Project that circle along the free index to draw its trace.
+        if self._q_show_scattering_plane.isChecked() and trace_radius > 0:
+            # Overlay the scattering-plane trace at the current detector
+            # angle independently of the projected accessible volume.
             chi, phi = _values(self._q_rotation_fields[1:])
             sample = _q_sample_rotation((0, chi, phi))
             plane_hkl = np.linalg.solve(calculator.ub, sample[:2].T)
-            circle = radius * np.array([np.cos(angle), np.sin(angle)])
+            circle = trace_radius * np.array([np.cos(angle), np.sin(angle)])
             trace = frame.T @ plane_hkl @ circle
             mid_angles = (angle[:-1] + angle[1:]) / 2
-            midpoints = radius * np.column_stack((np.cos(mid_angles), np.sin(mid_angles)))
+            midpoints = trace_radius * np.column_stack((np.cos(mid_angles), np.sin(mid_angles)))
             reachable = _plane_pose_flags(
                 midpoints, detector, sample, np.deg2rad((chi, phi)), limits, normal,
                 active_constraint,
@@ -1658,9 +1937,11 @@ class FourCHWidget(qt.QWidget):
         target = np.asarray(_values(self._q_target_hkl)) @ frame
         ax.plot(*target, marker="x", color=_Q_MARKER_COLOR, markersize=7, zorder=5)
         lower, upper = -1.04 * bounds, 1.04 * bounds
-        if self._q_zoom.isChecked() and fill is not None:
+        fit = self._q_fit_accessible and fill is not None
+        if fit:
             pad = 0.04 * bounds
             lower, upper = fill.vertices.min(axis=0) - pad, fill.vertices.max(axis=0) + pad
+        self._q_axis_units[ax] = np.linalg.norm(projected, axis=0)
         labels = [f"{label} (r.l.u.)" for axis, label in enumerate(_HKL_LABELS) if axis != free]
         ax.set(xlim=(lower[0], upper[0]), ylim=(lower[1], upper[1]),
                aspect=np.linalg.norm(projected[:, 1]) / np.linalg.norm(projected[:, 0]),
@@ -1673,20 +1954,23 @@ class FourCHWidget(qt.QWidget):
         trajectory, selected = self._trajectory_plot_data()
         self._draw_trajectory(ax, trajectory @ frame, selected=selected)
         self._update_q_title(ax, calculator, normal is not None)
-        for axis, (low, high) in enumerate(zip(lower, upper)):
-            pad = 0.04 * bounds[axis]
-            setter = ax.set_xlim if axis == 0 else ax.set_ylim
-            setter(min(low, current[axis] - pad), max(high, current[axis] + pad))
+        if not fit:
+            for axis, (low, high) in enumerate(zip(lower, upper)):
+                pad = 0.04 * bounds[axis]
+                setter = ax.set_xlim if axis == 0 else ax.set_ylim
+                setter(min(low, current[axis] - pad), max(high, current[axis] + pad))
         self._q_fixed_hover = (lift, evaluate, subset)
         along = _HKL_LABELS[free]
-        caption = f"Projection along {along} at tth = {np.rad2deg(detector):.4f}°"
+        caption = f"Projection along {along}"
+        if fixed:
+            caption += f" at tth = {np.rad2deg(detector):.4f}°"
         return " ".join(filter(None, (caption, constraint_note)))
 
     def _start_projection_drag(self, event):
         if not self._fixed_tth_mode.isChecked():
             return
         if (event.button != 1 or event.inaxes is not self._q_projection_axes
-                or self._q_projection_point is None):
+                or self._q_projection_point is None or self._q_control_pressed(event)):
             return
         point = self._q_projection_point.get_xydata()[0]
         pixels = self._q_projection_axes.transData.transform(point)
@@ -1864,6 +2148,13 @@ class FourCHWidget(qt.QWidget):
             normal /= np.linalg.norm(normal)
         subset = self._qspace_filter_subset(normal is not None)
         constraint = self._qspace_constraint(calculator)
+        selected = constraint
+        if selected is None:
+            try:
+                selected = self._qspace_constraint(calculator, force=True)
+            except ValueError:
+                # An incomplete optional constraint should leave the base plot usable.
+                pass
 
         theta = np.linspace(0, 2 * np.pi, 721)
         circle = radius * np.column_stack((np.cos(theta), np.sin(theta)))
@@ -1872,19 +2163,22 @@ class FourCHWidget(qt.QWidget):
         initial = _q_sample_rotation(_Q_EXPLORER_DEFAULTS[:3])
         initial_axes = calculator.ub.T @ initial.T
         unit_axes = initial_axes / np.linalg.norm(initial_axes, axis=1, keepdims=True)
-        tilt = np.abs(unit_axes[:, 2])
-        anchor = np.flatnonzero(tilt <= tilt.min() + 1e-10)[0]
-        horizontal = unit_axes[anchor, :2].copy()
-        horizontal /= np.linalg.norm(horizontal)
+        # Anchor to projected H even when L is slightly closer to the plane.
+        projected = unit_axes[:, :2]
+        lengths = np.linalg.norm(projected, axis=1)
+        anchor = 0 if lengths[0] > 1e-8 else np.argmax(lengths)
+        horizontal = projected[anchor] / lengths[anchor]
         vertical = np.array([-horizontal[1], horizontal[0]])
-        offsets = unit_axes[:, :2] @ vertical
-        vertical *= np.sign(offsets[np.argmax(np.abs(offsets))])
+        offsets = projected @ vertical
+        vertical_reference = offsets[2] if abs(offsets[2]) > 1e-8 else offsets[np.argmax(np.abs(offsets))]
+        vertical *= np.sign(vertical_reference)
         plane_basis = np.stack((horizontal, vertical))
         transform = plane_basis @ display_rotation[:2]
         hkl_plane = np.linalg.solve(calculator.ub, transform.T)
         scale = np.linalg.norm(hkl_plane, axis=0)
         directions = (hkl_plane / scale).T
         self._qspace_hkl = directions
+        self._q_lab_to_plane = scale[:, None] * transform
         self._set_q_plane_values(directions)
 
         reciprocal = display_rotation @ calculator.ub
@@ -1898,7 +2192,7 @@ class FourCHWidget(qt.QWidget):
         sample = _q_sample_rotation((0, *_values(self._q_rotation_fields[1:])))
         to_sample_plane = plane_basis @ _q_sample_rotation((_Q_EXPLORER_DEFAULTS[0], 0, 0))[:2, :2]
 
-        def in_plane(points):
+        def in_plane(points, active_constraint=constraint):
             planar_q = (points / scale) @ to_sample_plane
             length = np.linalg.norm(planar_q, axis=1)
             valid = (length > 1e-12 * radius) & (length <= radius * (1 + 1e-12))
@@ -1910,14 +2204,33 @@ class FourCHWidget(qt.QWidget):
             coverage = np.zeros((len(points), 8), dtype=bool)
             for detector in branches:
                 coverage[valid] |= _plane_pose_flags(planar_q[valid], detector[valid], sample,
-                                                     chi_phi, limits, normal, constraint)
+                                                     chi_phi, limits, normal, active_constraint)
             return coverage
 
+        def click_coverage(points):
+            flags = in_plane(points)
+            if fixed:
+                lengths = np.linalg.norm((points / scale) @ to_sample_plane, axis=1)
+                # The fixed-tth circle is a line on screen. Allow four pixels
+                # of picking tolerance, then use the exact circle radius.
+                center = flat.transData.transform((0, 0))
+                step = flat.transData.inverted().transform(center + (4, 0))
+                tolerance = abs(step[0] / scale[0])
+                near = (lengths > 0) & (np.abs(lengths - radius) <= tolerance)
+                flags[:] = False
+                flags[near] = in_plane(points[near] * (radius / lengths[near, None]))
+            return flags
+
+        self._q_plane_coverage = click_coverage, subset
+
         trace_constraint = False
-        if constraint is not None:
-            mode, _, reference = constraint
+        if selected is not None:
+            mode, value, reference = selected
             trace_constraint = mode in ("bissector", "constant_omega", "spec_omega", "constant_alpha", "constant_beta")
-            if mode == "equal_incidence_exit":
+            if mode in ("constant_alpha", "constant_beta"):
+                trace_constraint = (np.linalg.norm((sample @ normal)[:2]) > 1e-13
+                                    or abs(np.sin(value)) > 2e-11)
+            elif mode == "equal_incidence_exit":
                 trace_constraint = np.linalg.norm((sample @ normal)[:2]) > 1e-12
             elif mode == "double_diffraction":
                 trace_constraint = np.linalg.norm((sample @ reference[0])[:2]) > 1e-12
@@ -1928,6 +2241,7 @@ class FourCHWidget(qt.QWidget):
         visible = None
         motor_contour = False
         grazing_contour = False
+        constraint_overlay = False
         if fixed:
             coverage = in_plane(outline)
             if coverage[:, 1].any():
@@ -1935,10 +2249,16 @@ class FourCHWidget(qt.QWidget):
                 motor_arc = np.where(coverage[:, 1, None], outline, np.nan)
                 flat.plot(*motor_arc.T, color="0.35", linewidth=0.8, zorder=3)
             allowed = coverage[:, subset]
-            if allowed.any() and not trace_constraint:
+            if allowed.any() and not (trace_constraint and constraint is not None):
                 arc = np.where(allowed[:, None], outline, np.nan)
                 flat.plot(*arc.T, color="#35845d", linewidth=2.4, zorder=3.5)
                 visible = outline[allowed]
+            if selected is not None and constraint is None and not trace_constraint:
+                constrained = in_plane(outline, selected)[:, subset]
+                if constrained.any():
+                    arc = np.where(constrained[:, None], outline, np.nan)
+                    flat.plot(*arc.T, zorder=4.5, **_Q_CONSTRAINT_LINE)
+                    constraint_overlay = True
         else:
             coordinates = [np.linspace(-1.025 * radius * factor, 1.025 * radius * factor, 83)
                            for factor in scale]
@@ -1946,7 +2266,7 @@ class FourCHWidget(qt.QWidget):
             coverage = in_plane(np.column_stack((xx.ravel(), yy.ravel()))).reshape(*xx.shape, 8)
             paths = {bit: _projection_contours(coordinates, coverage[:, :, bit], in_plane, bit)
                      for bit in dict.fromkeys((subset, 1))}
-            region = None if trace_constraint else paths[subset]
+            region = None if trace_constraint and constraint is not None else paths[subset]
             if region is not None:
                 flat.add_patch(PathPatch(region, facecolor="#8bc3a3", edgecolor="none",
                                          alpha=0.60, zorder=1))
@@ -1957,8 +2277,17 @@ class FourCHWidget(qt.QWidget):
                 motor_contour = True
                 flat.add_patch(PathPatch(paths[1], facecolor="none", edgecolor="0.35",
                                          linewidth=0.8, zorder=3))
+            if selected is not None and constraint is None and not trace_constraint:
+                def classify(points):
+                    return in_plane(points, selected)
+
+                constrained = classify(np.column_stack((xx.ravel(), yy.ravel()))).reshape(*xx.shape, 8)
+                boundary = _projection_contours(coordinates, constrained[:, :, subset], classify, subset)
+                if boundary is not None:
+                    flat.add_patch(PathPatch(boundary, fill=False, zorder=4.5, **_Q_CONSTRAINT_LINE))
+                    constraint_overlay = True
         if trace_constraint:
-            mode, value, reference = constraint
+            mode, value, reference = selected
             # These equalities can reduce the reachable area to curves.
             # Parameterize them directly so a sampling grid cannot miss them.
             senses = (np.sign(tth),) if fixed else (1, -1)
@@ -1993,13 +2322,18 @@ class FourCHWidget(qt.QWidget):
                         (np.cos(direction), np.sin(direction))
                     )
                     accepted = _plane_pose_flags(vectors, detector, sample, chi_phi,
-                                                 limits, normal, constraint)[:, subset]
+                                                 limits, normal, selected)[:, subset]
                     if accepted.any():
                         xy = (vectors @ to_sample_plane.T) * scale
                         curve = np.where(accepted[:, None], xy, np.nan)
-                        flat.plot(*curve.T, color="#35845d", linewidth=1.6, zorder=3.5,
-                                  marker="." if fixed else None)
-                        visible = xy[accepted] if visible is None else np.vstack((visible, xy[accepted]))
+                        if constraint is None:
+                            flat.plot(*curve.T, zorder=4.5, marker="." if fixed else None,
+                                      **_Q_CONSTRAINT_LINE)
+                            constraint_overlay = True
+                        else:
+                            flat.plot(*curve.T, color="#35845d", linewidth=1.6, zorder=3.5,
+                                      marker="." if fixed else None)
+                            visible = xy[accepted] if visible is None else np.vstack((visible, xy[accepted]))
         if normal is not None:
             normal_in_plane = transform @ normal
             length = np.linalg.norm(normal_in_plane)
@@ -2018,23 +2352,26 @@ class FourCHWidget(qt.QWidget):
         labels = ["× (" + ", ".join(f"{value:.3f}" for value in direction) + ")"
                   for direction in np.where(np.abs(directions) < 0.0005, 0.0, directions)]
         lower, upper = -1.04 * elastic * scale, 1.04 * elastic * scale
-        if self._q_zoom.isChecked() and visible is not None:
+        fit = self._q_fit_accessible and visible is not None
+        if fit:
             pad = 0.04 * elastic * scale
             lower, upper = visible.min(axis=0) - pad, visible.max(axis=0) + pad
-        target_marker = None
-        if not fixed:
-            target_q = reciprocal @ _values(self._q_target_hkl)
-            target = (plane_basis @ target_q[:2]) * scale
-            target_off_plane = abs(target_q[2]) > 1e-8 * elastic
-            target_marker, = flat.plot(*target, marker="x", color=_Q_MARKER_COLOR, markersize=7,
-                      alpha=0.45 if target_off_plane else 1.0, zorder=5)
+        target_q = reciprocal @ _values(self._q_target_hkl)
+        target = (plane_basis @ target_q[:2]) * scale
+        # Bound how much rounding each displayed HKL can move Q normal to the plane.
+        hkl_rounding = np.array([0.5 * 10.0**(-field.decimals()) for field in self._q_target_hkl])
+        normal_tolerance = np.abs(reciprocal[2]) @ hkl_rounding + 1e-8 * elastic
+        target_off_plane = abs(target_q[2]) > normal_tolerance
+        target_marker, = flat.plot(*target, marker="x", color=_Q_MARKER_COLOR, markersize=7,
+                                   alpha=0.45 if target_off_plane else 1.0, zorder=5)
+        self._q_axis_units[flat] = 1 / scale
         flat.set(xlim=(lower[0], upper[0]), ylim=(lower[1], upper[1]),
                  aspect=scale[0] / scale[1], xlabel=labels[0], ylabel=labels[1])
-        hkl, selected = self._trajectory_plot_data()
+        hkl, selected_trajectory = self._trajectory_plot_data()
         trajectory = hkl @ reciprocal.T
         self._draw_trajectory(flat, (trajectory[:, :2] @ plane_basis.T) * scale,
-                              self._plane_opacity(trajectory), selected=selected)
-        arrow = self._draw_q_arrow(flat, tip)
+                              self._plane_opacity(trajectory), selected=selected_trajectory)
+        arrow = self._draw_q_arrow(flat, tip, expand_view=not fit)
         ray_context = (to_sample_plane, sample, chi_phi, limits, normal, constraint, subset)
         self._q_arrow_state = (arrow, plane_basis, scale, calculator, normal is not None, ray_context, target_marker)
         self._update_q_title(flat, calculator, normal is not None)
@@ -2048,11 +2385,14 @@ class FourCHWidget(qt.QWidget):
             if grazing_contour:
                 handles.append(Line2D([], [], color="0.35", linewidth=0.8,
                                       linestyle="--", label="Incidence / exit limit"))
+        if constraint_overlay:
+            handles.append(Line2D([], [], **_Q_CONSTRAINT_LINE,
+                                  label=self._q_constraint_legend_label(selected[0])))
         self._draw_q_legend(flat, handles)
         notes = []
         if visible is None:
             notes.append("No reachable intersection with the scattering plane.")
-        if not fixed and target_off_plane:
+        if target_off_plane:
             notes.append("Target HKL is off the scattering plane; × shows its projection.")
         if not markers_shown:
             notes.append("The HKL grid is too dense to display at this energy.")
@@ -2306,6 +2646,14 @@ class FourCHWidget(qt.QWidget):
         add.clicked.connect(self._add_trajectory_hkl)
         entry.addWidget(add)
         entry.addStretch()
+        import_button = qt.QPushButton("Import trajectory…")
+        import_button.setToolTip("Append points from a saved trajectory.")
+        import_button.clicked.connect(self._import_trajectory_file)
+        entry.addWidget(import_button)
+        self._trajectory_save_file = qt.QPushButton("Export trajectory…")
+        self._trajectory_save_file.setEnabled(False)
+        self._trajectory_save_file.clicked.connect(self._export_trajectory_file)
+        entry.addWidget(self._trajectory_save_file)
         layout.addLayout(entry)
         self._trajectory_status = qt.QLabel()
         self._trajectory_status.setWordWrap(True)
@@ -2454,6 +2802,7 @@ class FourCHWidget(qt.QWidget):
         recalculate.setEnabled(bool(selected))
         self._trajectory_export.setEnabled(bool(selected))
         self._trajectory_export_all.setEnabled(bool(self._trajectory))
+        self._trajectory_save_file.setEnabled(bool(self._trajectory))
         self._queue_qspace()
 
     def _refresh_trajectory(self, selected=()):
@@ -2496,6 +2845,87 @@ class FourCHWidget(qt.QWidget):
         for row in reversed(self._selected_trajectory_rows()):
             del self._trajectory[row]
         self._refresh_trajectory()
+
+    @staticmethod
+    def _parse_trajectory_file(text):
+        try:
+            rows = json.loads(text)
+        except json.JSONDecodeError:
+            # Accept the Python list produced by the existing Copy list button.
+            statements = ast.parse(text.strip()).body
+            if len(statements) != 1:
+                raise ValueError("Expected a trajectory list or a q_points assignment.")
+            statement = statements[0]
+            if isinstance(statement, ast.Expr):
+                rows = ast.literal_eval(statement.value)
+            elif (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+                  and isinstance(statement.targets[0], ast.Name)
+                  and statement.targets[0].id == "q_points"):
+                rows = ast.literal_eval(statement.value)
+            else:
+                raise ValueError("Expected a trajectory list or a q_points assignment.")
+
+        if not isinstance(rows, list):
+            raise ValueError("Expected a list of trajectory points.")
+        points = []
+        optional_angles = ("incidence", "exit")
+        for index, row in enumerate(rows, start=1):
+            if not isinstance(row, dict):
+                raise ValueError(f"Point {index} must be a mapping.")
+            row = {key.lower(): value for key, value in row.items() if isinstance(key, str)}
+            point = {}
+            for key in (*_HKL, *_AXES, *optional_angles, "energy"):
+                value = row.get(key)
+                if value is None and key in optional_angles:
+                    point[key] = None
+                elif type(value) in (int, float) and math.isfinite(value):
+                    point[key] = float(value)
+                else:
+                    raise ValueError(f"Point {index} needs a finite value for {key}.")
+            enabled = row.get("enabled", True)
+            if not isinstance(enabled, bool):
+                raise ValueError(f"Point {index} needs a boolean enabled flag.")
+            point["enabled"] = enabled
+            points.append(point)
+        return points
+
+    def _import_trajectory_file(self):
+        filename, _ = qt.QFileDialog.getOpenFileName(
+            self, "Import Q-space trajectory", "",
+            "Trajectory files (*.json *.py *.txt);;All files (*)",
+        )
+        if not filename:
+            return
+        try:
+            points = self._parse_trajectory_file(Path(filename).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError, SyntaxError, OverflowError, RecursionError) as error:
+            qt.QMessageBox.warning(self, "Import Q-space trajectory", str(error))
+            return
+        self._add_trajectory_points(points)
+        count = len(points)
+        self._trajectory_status.setText(f"Imported {count} trajectory {'point' if count == 1 else 'points'}.")
+
+    def _export_trajectory_file(self):
+        filename, _ = qt.QFileDialog.getSaveFileName(
+            self, "Export Q-space trajectory", "trajectory.json", "JSON files (*.json)",
+        )
+        if not filename:
+            return
+        try:
+            data = (json.dumps(self._trajectory, indent=2, allow_nan=False) + "\n").encode("utf-8")
+            output = qt.QSaveFile(filename)
+            if not output.open(qt.QIODevice.OpenModeFlag.WriteOnly):
+                raise OSError(output.errorString())
+            if output.write(data) != len(data):
+                output.cancelWriting()
+                raise OSError(output.errorString())
+            if not output.commit():
+                raise OSError(output.errorString())
+        except (OSError, ValueError) as error:
+            qt.QMessageBox.warning(self, "Export Q-space trajectory", str(error))
+            return
+        count = len(self._trajectory)
+        self._trajectory_status.setText(f"Exported {count} trajectory {'point' if count == 1 else 'points'}.")
 
     def _trajectory_export_text(self, *, all_rows=False):
         indices = range(len(self._trajectory)) if all_rows else self._selected_trajectory_rows()

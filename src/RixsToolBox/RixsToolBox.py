@@ -272,20 +272,21 @@ class MainWindow(qt.QWidget):
         qt.QMessageBox.aboutQt(self.aboutDialog, "About Qt")
 
 
+
 def main():
+    from RixsToolBox.SplashScreen import splash_xpm
+
+    app = qt.QApplication(sys.argv)
     # prevent PyQt from exiting the app when an exception is raised
     # https://stackoverflow.com/questions/49065371/
     sys.excepthook = qt.exceptionHandler
 
-    from RixsToolBox.SplashScreen import splash_xpm
-
-    app = qt.QApplication(sys.argv)
     splash_pix = qt.QPixmap(splash_xpm)
     splash = qt.QSplashScreen(splash_pix)
     splash.setEnabled(False)
     splash.showMessage(
         "<h3><font color=white>RixsToolBox v%s</font></h3>" % version,
-        qt.Qt.AlignRight,
+        qt.Qt.AlignmentFlag.AlignRight,
     )
     splash.setMask(splash_pix.mask())
     splash.show()
@@ -293,20 +294,50 @@ def main():
 
     app.lastWindowClosed.connect(app.quit)
 
-    w = MainWindow()
-    splash.finish(w)
-    w.show()
-    sys.exit(app.exec_())
+    window = MainWindow()
+    window.show()
+    splash.finish(window)
 
-
-def main():
-    app = qt.QApplication(sys.argv)
-    app.lastWindowClosed.connect(app.quit)
-    widget = MainWindow()
-    widget.show()
     run = getattr(app, "exec", None) or app.exec_
     return run()
 
 
+
+def main():
+    from RixsToolBox.SplashScreen import splash_xpm
+
+    app = qt.QApplication(sys.argv)
+    # prevent PyQt from exiting the app when an exception is raised
+    # https://stackoverflow.com/questions/49065371/
+    sys.excepthook = qt.exceptionHandler
+
+    splash_pix = qt.QPixmap(splash_xpm)
+    splash = qt.QSplashScreen(splash_pix)
+    splash.setEnabled(False)
+    splash.showMessage(
+        "<h3><font color=white>RixsToolBox v%s</font></h3>" % version,
+        qt.Qt.AlignmentFlag.AlignRight,
+    )
+    splash.setMask(splash_pix.mask())
+    splash.show()
+    splash.raise_()
+    app.processEvents()  # Paint the splash before constructing the main window.
+
+    elapsed = qt.QElapsedTimer()
+    elapsed.start()
+
+    app.lastWindowClosed.connect(app.quit)
+    window = MainWindow()
+
+    def show_main_window():
+        window.show()
+        splash.finish(window)
+
+    remaining_ms = max(0, 1500 - elapsed.elapsed())
+    qt.QTimer.singleShot(remaining_ms, show_main_window)
+
+    run = getattr(app, "exec", None) or app.exec_
+    return run()
+
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
